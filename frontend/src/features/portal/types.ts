@@ -46,6 +46,62 @@ export interface PortalPhysioExerciseLine {
   homeExercisePlan: string | null;
 }
 
+export interface PortalDentalVisitLine {
+  id: number;
+  visitNumber: string;
+  visitDate: string;
+  doctorName: string;
+  diagnosis: string | null;
+  treatmentPlan: string | null;
+  homeCareAdvice: string | null;
+  followUpDate: string | null;
+  status: string;
+}
+
+export interface PortalDentalTreatmentLine {
+  id: number;
+  sessionNumber: string;
+  scheduledDate: string;
+  procedureName: string;
+  category: string;
+  toothNumbers: string | null;
+  toothSurfaces: string | null;
+  performedBy: string | null;
+  postOpInstructions: string | null;
+  sessionIndex: number;
+  totalSessions: number;
+  status: string;
+}
+
+export interface PortalDermVisitLine {
+  id: number;
+  visitNumber: string;
+  visitDate: string;
+  doctorName: string;
+  fitzpatrickType: string | null;
+  skinType: string | null;
+  diagnosis: string | null;
+  treatmentPlan: string | null;
+  homeCareRegimen: string | null;
+  sunscreenAdvice: string | null;
+  followUpDate: string | null;
+  status: string;
+}
+
+export interface PortalDermProcedureLine {
+  id: number;
+  sessionNumber: string;
+  scheduledDate: string;
+  procedureName: string;
+  category: string;
+  bodyArea: string | null;
+  performedBy: string | null;
+  postCareNotes: string | null;
+  sessionIndex: number;
+  totalSessions: number;
+  status: string;
+}
+
 export interface PortalSummary {
   patientName: string;
   patientMrn: string;
@@ -55,4 +111,8 @@ export interface PortalSummary {
   invoices: PortalInvoiceLine[];
   physioPlans?: PortalPhysioPlanLine[];
   physioExercises?: PortalPhysioExerciseLine[];
+  dentalVisits?: PortalDentalVisitLine[];
+  dentalTreatments?: PortalDentalTreatmentLine[];
+  dermVisits?: PortalDermVisitLine[];
+  dermProcedures?: PortalDermProcedureLine[];
 }

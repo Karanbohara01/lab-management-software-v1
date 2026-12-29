@@ -8,6 +8,14 @@ import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
+import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
+import np.com.lims.dental.repository.DentalVisitRepository;
+import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
+import np.com.lims.dermatology.repository.DermVisitRepository;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalDentalTreatmentLine;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalDentalVisitLine;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalDermProcedureLine;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalDermVisitLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalInvoiceLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalLinkResponse;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalPhysioExerciseLine;
@@ -64,6 +72,10 @@ public class PatientPortalService {
     private final InvoiceRepository invoiceRepository;
     private final PhysioTreatmentPlanRepository physioPlanRepository;
     private final PhysioVisitRepository physioVisitRepository;
+    private final DentalVisitRepository dentalVisitRepository;
+    private final DentalTreatmentSessionRepository dentalTreatmentRepository;
+    private final DermVisitRepository dermVisitRepository;
+    private final DermProcedureSessionRepository dermProcedureRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final ReportSignatoryRepository signatoryRepository;
     private final AuditService auditService;
@@ -78,6 +90,10 @@ public class PatientPortalService {
                                 InvoiceRepository invoiceRepository,
                                 PhysioTreatmentPlanRepository physioPlanRepository,
                                 PhysioVisitRepository physioVisitRepository,
+                                DentalVisitRepository dentalVisitRepository,
+                                DentalTreatmentSessionRepository dentalTreatmentRepository,
+                                DermVisitRepository dermVisitRepository,
+                                DermProcedureSessionRepository dermProcedureRepository,
                                 LaboratoryProfileService laboratoryProfileService,
                                 ReportSignatoryRepository signatoryRepository, AuditService auditService,
                                 AppClock clock, @Value("${lims.app.public-url}") String publicUrl) {
@@ -86,6 +102,10 @@ public class PatientPortalService {
         this.invoiceRepository = invoiceRepository;
         this.physioPlanRepository = physioPlanRepository;
         this.physioVisitRepository = physioVisitRepository;
+        this.dentalVisitRepository = dentalVisitRepository;
+        this.dentalTreatmentRepository = dentalTreatmentRepository;
+        this.dermVisitRepository = dermVisitRepository;
+        this.dermProcedureRepository = dermProcedureRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.signatoryRepository = signatoryRepository;
         this.auditService = auditService;
@@ -165,6 +185,37 @@ public class PatientPortalService {
                         || (v.getDiagnosis() != null && !v.getDiagnosis().isBlank())))
                 .map(PortalPhysioExerciseLine::from)
                 .toList();
+        List<PortalDentalVisitLine> dentalVisits = dentalVisitRepository
+                .findByPatientIdOrderByVisitDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(v -> orgId.equals(v.getOrganizationId()) && !"CANCELLED".equalsIgnoreCase(v.getStatus())
+                        && ((v.getHomeCareAdvice() != null && !v.getHomeCareAdvice().isBlank())
+                        || (v.getTreatmentPlan() != null && !v.getTreatmentPlan().isBlank())
+                        || (v.getDiagnosis() != null && !v.getDiagnosis().isBlank())))
+                .map(PortalDentalVisitLine::from)
+                .toList();
+        List<PortalDentalTreatmentLine> dentalTreatments = dentalTreatmentRepository
+                .findByPatientIdOrderByScheduledDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(s -> orgId.equals(s.getOrganizationId()) && !"CANCELLED".equalsIgnoreCase(s.getStatus()))
+                .map(PortalDentalTreatmentLine::from)
+                .toList();
+        List<PortalDermVisitLine> dermVisits = dermVisitRepository
+                .findByPatientIdOrderByVisitDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(v -> orgId.equals(v.getOrganizationId()) && !"CANCELLED".equalsIgnoreCase(v.getStatus())
+                        && ((v.getHomeCareRegimen() != null && !v.getHomeCareRegimen().isBlank())
+                        || (v.getSunscreenAdvice() != null && !v.getSunscreenAdvice().isBlank())
+                        || (v.getTreatmentPlan() != null && !v.getTreatmentPlan().isBlank())
+                        || (v.getDiagnosis() != null && !v.getDiagnosis().isBlank())))
+                .map(PortalDermVisitLine::from)
+                .toList();
+        List<PortalDermProcedureLine> dermProcedures = dermProcedureRepository
+                .findByPatientIdOrderByScheduledDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(s -> orgId.equals(s.getOrganizationId()) && !"CANCELLED".equalsIgnoreCase(s.getStatus()))
+                .map(PortalDermProcedureLine::from)
+                .toList();
         return new PortalSummary(
                 patient.getFullName(),
                 patient.getMrn(),
@@ -173,7 +224,11 @@ public class PatientPortalService {
                 reports,
                 invoices,
                 physioPlans,
-                physioExercises);
+                physioExercises,
+                dentalVisits,
+                dentalTreatments,
+                dermVisits,
+                dermProcedures);
     }
 
     @Transactional(readOnly = true)

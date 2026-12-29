@@ -18,6 +18,8 @@ public interface DentalTreatmentSessionRepository extends JpaRepository<DentalTr
 
     List<DentalTreatmentSession> findByVisitIdOrderByIdAsc(Long visitId);
 
+    List<DentalTreatmentSession> findByPatientIdOrderByScheduledDateDescIdDesc(Long patientId);
+
     @Query("SELECT COALESCE(MAX(s.sessionIndex), 0) FROM DentalTreatmentSession s WHERE s.packageCode = :packageCode")
     int findMaxSessionIndexByPackageCode(@Param("packageCode") String packageCode);
 

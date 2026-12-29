@@ -31,16 +31,20 @@ import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.dental.dto.DentalDtos;
+import np.com.lims.dental.entity.DentalProcedureCatalog;
 import np.com.lims.dental.entity.DentalTreatmentSession;
 import np.com.lims.dental.entity.DentalVisit;
+import np.com.lims.dental.repository.DentalProcedureCatalogRepository;
 import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
 import np.com.lims.dental.repository.DentalVisitRepository;
 import np.com.lims.dental.service.DentalService;
 import np.com.lims.dermatology.dto.DermatologyDtos;
 import np.com.lims.dermatology.entity.DermHairTransplant;
+import np.com.lims.dermatology.entity.DermProcedureCatalog;
 import np.com.lims.dermatology.entity.DermProcedureSession;
 import np.com.lims.dermatology.entity.DermVisit;
 import np.com.lims.dermatology.repository.DermHairTransplantRepository;
+import np.com.lims.dermatology.repository.DermProcedureCatalogRepository;
 import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.dermatology.service.DermatologyEnterpriseService;
@@ -138,9 +142,11 @@ public class BillingCounterService {
     private final RadiologyProcedureRepository radiologyProcedureRepository;
     private final RadiologyOrderRepository radiologyOrderRepository;
     private final RadiologyService radiologyService;
+    private final DentalProcedureCatalogRepository dentalProcedureCatalogRepository;
     private final DentalVisitRepository dentalVisitRepository;
     private final DentalTreatmentSessionRepository dentalTreatmentRepository;
     private final DentalService dentalService;
+    private final DermProcedureCatalogRepository dermProcedureCatalogRepository;
     private final DermVisitRepository dermVisitRepository;
     private final DermProcedureSessionRepository dermSessionRepository;
     private final DermHairTransplantRepository dermHairTransplantRepository;
@@ -178,9 +184,11 @@ public class BillingCounterService {
                                  RadiologyProcedureRepository radiologyProcedureRepository,
                                  RadiologyOrderRepository radiologyOrderRepository,
                                  RadiologyService radiologyService,
+                                 DentalProcedureCatalogRepository dentalProcedureCatalogRepository,
                                  DentalVisitRepository dentalVisitRepository,
                                  DentalTreatmentSessionRepository dentalTreatmentRepository,
                                  DentalService dentalService,
+                                 DermProcedureCatalogRepository dermProcedureCatalogRepository,
                                  DermVisitRepository dermVisitRepository,
                                  DermProcedureSessionRepository dermSessionRepository,
                                  DermHairTransplantRepository dermHairTransplantRepository,
@@ -217,9 +225,11 @@ public class BillingCounterService {
         this.radiologyProcedureRepository = radiologyProcedureRepository;
         this.radiologyOrderRepository = radiologyOrderRepository;
         this.radiologyService = radiologyService;
+        this.dentalProcedureCatalogRepository = dentalProcedureCatalogRepository;
         this.dentalVisitRepository = dentalVisitRepository;
         this.dentalTreatmentRepository = dentalTreatmentRepository;
         this.dentalService = dentalService;
+        this.dermProcedureCatalogRepository = dermProcedureCatalogRepository;
         this.dermVisitRepository = dermVisitRepository;
         this.dermSessionRepository = dermSessionRepository;
         this.dermHairTransplantRepository = dermHairTransplantRepository;
@@ -369,6 +379,64 @@ public class BillingCounterService {
             }
         }
 
+        if (catFilter == null || "DENTAL".equals(catFilter) || "ALL".equals(catFilter)) {
+            List<DentalProcedureCatalog> dentalProcs = dentalProcedureCatalogRepository.findFiltered(null, true);
+            if (!dentalProcs.isEmpty()) {
+                items.add(new CatalogItem(
+                        "DENT-OPD",
+                        null,
+                        "DENTAL",
+                        "DENT-OPD",
+                        "Dental OPD Consultation",
+                        "Dental · Oral Exam & Charting",
+                        new BigDecimal("500.00")
+                ));
+                for (DentalProcedureCatalog p : dentalProcs) {
+                    String catLabel = StringUtils.hasText(p.getCategory())
+                            ? p.getCategory().replace("_", " ")
+                            : "Dental Procedure";
+                    items.add(new CatalogItem(
+                            "DENT-" + p.getId(),
+                            p.getId(),
+                            "DENTAL",
+                            p.getCode(),
+                            p.getName(),
+                            "Dental · " + catLabel,
+                            p.getUnitPrice() != null ? p.getUnitPrice() : BigDecimal.ZERO
+                    ));
+                }
+            }
+        }
+
+        if (catFilter == null || "DERMATOLOGY".equals(catFilter) || "ALL".equals(catFilter)) {
+            List<DermProcedureCatalog> dermProcs = dermProcedureCatalogRepository.findFiltered(null, true);
+            if (!dermProcs.isEmpty()) {
+                items.add(new CatalogItem(
+                        "DERM-OPD",
+                        null,
+                        "DERMATOLOGY",
+                        "DERM-OPD",
+                        "Dermatology Consultation",
+                        "Dermatology · Skin & Hair Assessment",
+                        new BigDecimal("800.00")
+                ));
+                for (DermProcedureCatalog p : dermProcs) {
+                    String catLabel = StringUtils.hasText(p.getCategory())
+                            ? p.getCategory().replace("_", " ")
+                            : "Dermatology Procedure";
+                    items.add(new CatalogItem(
+                            "DERM-" + p.getId(),
+                            p.getId(),
+                            "DERMATOLOGY",
+                            p.getCode(),
+                            p.getName(),
+                            "Dermatology · " + catLabel,
+                            p.getUnitPrice() != null ? p.getUnitPrice() : BigDecimal.ZERO
+                    ));
+                }
+            }
+        }
+
         if (q != null) {
             return items.stream()
                     .filter(it -> it.name().toLowerCase().contains(q)
@@ -406,6 +474,8 @@ public class BillingCounterService {
         List<QuickBillLine> procLines = new ArrayList<>();
         List<QuickBillLine> opdLines = new ArrayList<>();
         List<QuickBillLine> physioLines = new ArrayList<>();
+        List<QuickBillLine> dentalLines = new ArrayList<>();
+        List<QuickBillLine> dermLines = new ArrayList<>();
         int nonLabCount = 0;
 
         for (QuickBillLine l : req.lines()) {
@@ -427,6 +497,8 @@ public class BillingCounterService {
                 else if ("PROCEDURE".equals(cat)) procLines.add(l);
                 else if ("OPD".equals(cat)) opdLines.add(l);
                 else if ("PHYSIOTHERAPY".equals(cat)) physioLines.add(l);
+                else if ("DENTAL".equals(cat)) dentalLines.add(l);
+                else if ("DERMATOLOGY".equals(cat)) dermLines.add(l);
             }
         }
 
@@ -550,7 +622,137 @@ public class BillingCounterService {
             dispatchCounterPhysioOrders(patient, physioLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
         }
 
+        // 7. Dispatch Dental OPD Visit / Treatment Session(s) to Dental Workspace (linked to invoiceId — zero double GL!)
+        if (!dentalLines.isEmpty()) {
+            dispatchCounterDentalOrders(patient, dentalLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
+        // 8. Dispatch Dermatology Visit / Procedure Session(s) to Dermatology Workspace (linked to invoiceId — zero double GL!)
+        if (!dermLines.isEmpty()) {
+            dispatchCounterDermOrders(patient, dermLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
         return finalInv;
+    }
+
+    private void dispatchCounterDentalOrders(Patient patient, List<QuickBillLine> dentalLines,
+                                             Long invoiceId, String invoiceNumber, String notes,
+                                             boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        LocalDate today = appClock.today();
+        Integer ageY = patient.getDateOfBirth() != null ? java.time.Period.between(patient.getDateOfBirth(), today).getYears() : null;
+        String ageGender = (ageY != null ? ageY + "Y" : "") + (patient.getGender() != null ? " / " + patient.getGender() : "");
+        for (QuickBillLine l : dentalLines) {
+            String rawCode = l.code() != null ? l.code().trim() : "";
+            int qty = Math.max(1, l.quantity());
+            BigDecimal gross = nvl(l.unitPrice()).multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal disc = nvl(l.lineDiscount()).min(gross).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO);
+
+            if ("DENT-OPD".equalsIgnoreCase(rawCode)) {
+                DentalVisit v = new DentalVisit();
+                v.setVisitNumber("DENT-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DENTAL_VISIT")));
+                v.setVisitDate(today);
+                v.setPatientId(patient.getId());
+                v.setPatientName(patient.getFullName());
+                v.setPatientMrn(patient.getMrn());
+                v.setPatientPhone(patient.getPhone());
+                v.setPatientAgeGender(ageGender);
+                v.setDoctorName("Dentist");
+                v.setStatus("CHECKED_IN");
+                v.setVisitType("CONSULTATION");
+                v.setChiefComplaint(notes);
+                v.setConsultationFee(net);
+                v.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+                v.setPaymentStatus(paymentStatus);
+                v.setPaymentMethod(method != null ? method.name() : "CASH");
+                v.setInvoiceId(invoiceId);
+                v.setInvoiceNumber(invoiceNumber);
+                dentalVisitRepository.save(v);
+            } else {
+                DentalProcedureCatalog cat = l.sourceId() != null
+                        ? dentalProcedureCatalogRepository.findById(l.sourceId()).orElse(null)
+                        : null;
+                DentalTreatmentSession s = new DentalTreatmentSession();
+                s.setSessionNumber("DT-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DENTAL_TREATMENT")));
+                s.setPatientId(patient.getId());
+                s.setPatientName(patient.getFullName());
+                s.setPatientMrn(patient.getMrn());
+                s.setProcedureId(cat != null ? cat.getId() : l.sourceId());
+                s.setProcedureName(cat != null ? cat.getName() : (l.name() != null ? l.name().trim() : rawCode));
+                s.setCategory(cat != null && StringUtils.hasText(cat.getCategory()) ? cat.getCategory() : "RESTORATIVE");
+                s.setScheduledDate(today);
+                s.setStatus("SCHEDULED");
+                s.setClinicalNotes(notes);
+                s.setFeeAmount(gross);
+                s.setDiscountAmount(disc);
+                s.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+                s.setPaymentStatus(paymentStatus);
+                s.setPaymentMethod(method != null ? method.name() : "CASH");
+                s.setInvoiceId(invoiceId);
+                s.setInvoiceNumber(invoiceNumber);
+                dentalTreatmentRepository.save(s);
+            }
+        }
+    }
+
+    private void dispatchCounterDermOrders(Patient patient, List<QuickBillLine> dermLines,
+                                           Long invoiceId, String invoiceNumber, String notes,
+                                           boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        LocalDate today = appClock.today();
+        Integer ageY = patient.getDateOfBirth() != null ? java.time.Period.between(patient.getDateOfBirth(), today).getYears() : null;
+        String ageGender = (ageY != null ? ageY + "Y" : "") + (patient.getGender() != null ? " / " + patient.getGender() : "");
+        for (QuickBillLine l : dermLines) {
+            String rawCode = l.code() != null ? l.code().trim() : "";
+            int qty = Math.max(1, l.quantity());
+            BigDecimal gross = nvl(l.unitPrice()).multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal disc = nvl(l.lineDiscount()).min(gross).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO);
+
+            if ("DERM-OPD".equalsIgnoreCase(rawCode)) {
+                DermVisit v = new DermVisit();
+                v.setVisitNumber("DERM-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DERM_VISIT")));
+                v.setVisitDate(today);
+                v.setPatientId(patient.getId());
+                v.setPatientName(patient.getFullName());
+                v.setPatientMrn(patient.getMrn());
+                v.setPatientPhone(patient.getPhone());
+                v.setPatientAgeGender(ageGender);
+                v.setDoctorName("Dermatologist");
+                v.setStatus("CHECKED_IN");
+                v.setVisitType("CONSULTATION");
+                v.setChiefComplaint(notes);
+                v.setConsultationFee(net);
+                v.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+                v.setPaymentStatus(paymentStatus);
+                v.setPaymentMethod(method != null ? method.name() : "CASH");
+                v.setInvoiceId(invoiceId);
+                v.setInvoiceNumber(invoiceNumber);
+                dermVisitRepository.save(v);
+            } else {
+                DermProcedureCatalog cat = l.sourceId() != null
+                        ? dermProcedureCatalogRepository.findById(l.sourceId()).orElse(null)
+                        : null;
+                DermProcedureSession s = new DermProcedureSession();
+                s.setSessionNumber("DSES-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DERM_SESSION")));
+                s.setPatientId(patient.getId());
+                s.setPatientName(patient.getFullName());
+                s.setPatientMrn(patient.getMrn());
+                s.setProcedureId(cat != null ? cat.getId() : l.sourceId());
+                s.setProcedureName(cat != null ? cat.getName() : (l.name() != null ? l.name().trim() : rawCode));
+                s.setCategory(cat != null && StringUtils.hasText(cat.getCategory()) ? cat.getCategory() : "LASER");
+                s.setScheduledDate(today);
+                s.setStatus("SCHEDULED");
+                s.setPostCareNotes(notes);
+                s.setFeeAmount(gross);
+                s.setDiscountAmount(disc);
+                s.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+                s.setPaymentStatus(paymentStatus);
+                s.setPaymentMethod(method != null ? method.name() : "CASH");
+                s.setInvoiceId(invoiceId);
+                s.setInvoiceNumber(invoiceNumber);
+                dermSessionRepository.save(s);
+            }
+        }
     }
 
     private void dispatchCounterPhysioOrders(Patient patient, List<QuickBillLine> physioLines,

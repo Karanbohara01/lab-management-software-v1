@@ -60,7 +60,7 @@ import { BillingCounterDuesTab } from './BillingCounterDuesTab';
 import { BillingCounterShiftTab } from './BillingCounterShiftTab';
 
 type CounterTab = 'pos' | 'dues' | 'shift';
-type CatalogCategory = 'ALL' | 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY' | 'PHYSIOTHERAPY';
+type CatalogCategory = 'ALL' | 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY' | 'PHYSIOTHERAPY' | 'DENTAL' | 'DERMATOLOGY';
 
 interface CartLine {
   uid: string;
@@ -95,6 +95,8 @@ const CATEGORY_TABS: { key: CatalogCategory; label: string }[] = [
   { key: 'LAB', label: 'Lab Tests' },
   { key: 'RADIOLOGY', label: 'Radiology' },
   { key: 'PHYSIOTHERAPY', label: 'Physiotherapy' },
+  { key: 'DENTAL', label: 'Dental' },
+  { key: 'DERMATOLOGY', label: 'Dermatology' },
 ];
 
 function catalogPillClass(cat: string): string {
@@ -109,6 +111,10 @@ function catalogPillClass(cat: string): string {
       return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
     case 'PHYSIOTHERAPY':
       return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300';
+    case 'DENTAL':
+      return 'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-800/70 dark:bg-cyan-950/50 dark:text-cyan-300';
+    case 'DERMATOLOGY':
+      return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300';
     default:
       return 'border-border bg-surface-muted text-muted';
   }

@@ -2,6 +2,10 @@ package np.com.lims.patient.dto;
 
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.InvoiceStatus;
+import np.com.lims.dental.entity.DentalTreatmentSession;
+import np.com.lims.dental.entity.DentalVisit;
+import np.com.lims.dermatology.entity.DermProcedureSession;
+import np.com.lims.dermatology.entity.DermVisit;
 import np.com.lims.physiotherapy.entity.PhysioTreatmentPlan;
 import np.com.lims.physiotherapy.entity.PhysioVisit;
 import np.com.lims.report.entity.Report;
@@ -25,7 +29,11 @@ public final class PatientPortalDtos {
             List<PortalReportLine> reports,
             List<PortalInvoiceLine> invoices,
             List<PortalPhysioPlanLine> physioPlans,
-            List<PortalPhysioExerciseLine> physioExercises
+            List<PortalPhysioExerciseLine> physioExercises,
+            List<PortalDentalVisitLine> dentalVisits,
+            List<PortalDentalTreatmentLine> dentalTreatments,
+            List<PortalDermVisitLine> dermVisits,
+            List<PortalDermProcedureLine> dermProcedures
     ) {
     }
 
@@ -87,6 +95,96 @@ public final class PatientPortalDtos {
                     v.getId(), v.getVisitNumber(), v.getVisitDate(), v.getBodyRegion(),
                     v.getDiagnosis(), v.getDoctorName(), v.getVasPainScore(),
                     v.getOutcomeScale(), v.getOutcomeScore(), v.getHomeExercisePlan());
+        }
+    }
+
+    public record PortalDentalVisitLine(
+            Long id,
+            String visitNumber,
+            LocalDate visitDate,
+            String doctorName,
+            String diagnosis,
+            String treatmentPlan,
+            String homeCareAdvice,
+            LocalDate followUpDate,
+            String status
+    ) {
+        public static PortalDentalVisitLine from(DentalVisit v) {
+            return new PortalDentalVisitLine(
+                    v.getId(), v.getVisitNumber(), v.getVisitDate(), v.getDoctorName(),
+                    v.getDiagnosis(), v.getTreatmentPlan(), v.getHomeCareAdvice(),
+                    v.getFollowUpDate(), v.getStatus());
+        }
+    }
+
+    public record PortalDentalTreatmentLine(
+            Long id,
+            String sessionNumber,
+            LocalDate scheduledDate,
+            String procedureName,
+            String category,
+            String toothNumbers,
+            String toothSurfaces,
+            String performedBy,
+            String postOpInstructions,
+            int sessionIndex,
+            int totalSessions,
+            String status
+    ) {
+        public static PortalDentalTreatmentLine from(DentalTreatmentSession s) {
+            return new PortalDentalTreatmentLine(
+                    s.getId(), s.getSessionNumber(), s.getScheduledDate(), s.getProcedureName(),
+                    s.getCategory(), s.getToothNumbers(), s.getToothSurfaces(), s.getPerformedBy(),
+                    s.getPostOpInstructions(),
+                    s.getSessionIndex() != null ? s.getSessionIndex() : 1,
+                    s.getTotalSessions() != null ? s.getTotalSessions() : 1,
+                    s.getStatus());
+        }
+    }
+
+    public record PortalDermVisitLine(
+            Long id,
+            String visitNumber,
+            LocalDate visitDate,
+            String doctorName,
+            String fitzpatrickType,
+            String skinType,
+            String diagnosis,
+            String treatmentPlan,
+            String homeCareRegimen,
+            String sunscreenAdvice,
+            LocalDate followUpDate,
+            String status
+    ) {
+        public static PortalDermVisitLine from(DermVisit v) {
+            return new PortalDermVisitLine(
+                    v.getId(), v.getVisitNumber(), v.getVisitDate(), v.getDoctorName(),
+                    v.getFitzpatrickType(), v.getSkinType(), v.getDiagnosis(),
+                    v.getTreatmentPlan(), v.getHomeCareRegimen(), v.getSunscreenAdvice(),
+                    v.getFollowUpDate(), v.getStatus());
+        }
+    }
+
+    public record PortalDermProcedureLine(
+            Long id,
+            String sessionNumber,
+            LocalDate scheduledDate,
+            String procedureName,
+            String category,
+            String bodyArea,
+            String performedBy,
+            String postCareNotes,
+            int sessionIndex,
+            int totalSessions,
+            String status
+    ) {
+        public static PortalDermProcedureLine from(DermProcedureSession s) {
+            return new PortalDermProcedureLine(
+                    s.getId(), s.getSessionNumber(), s.getScheduledDate(), s.getProcedureName(),
+                    s.getCategory(), s.getBodyArea(), s.getPerformedBy(), s.getPostCareNotes(),
+                    s.getSessionIndex() != null ? s.getSessionIndex() : 1,
+                    s.getTotalSessions() != null ? s.getTotalSessions() : 1,
+                    s.getStatus());
         }
     }
 

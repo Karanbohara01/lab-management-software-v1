@@ -16,6 +16,8 @@ public interface DermProcedureSessionRepository extends JpaRepository<DermProced
 
     List<DermProcedureSession> findByVisitIdOrderByIdAsc(Long visitId);
 
+    List<DermProcedureSession> findByPatientIdOrderByScheduledDateDescIdDesc(Long patientId);
+
     List<DermProcedureSession> findByPackageCodeOrderBySessionIndexAsc(String packageCode);
 
     @Query("SELECT COALESCE(MAX(s.sessionIndex), 0) FROM DermProcedureSession s WHERE s.packageCode = :packageCode")

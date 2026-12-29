@@ -15,6 +15,8 @@ import { testCatalogApi } from '@/features/catalog/api';
 import type { TestListItem } from '@/features/catalog/types';
 import { commissionApi } from '@/features/commission/api';
 import type { CommissionCalcType, DoctorTestRateRow } from '@/features/commission/types';
+import { hrApi } from '@/features/hr/api';
+import type { EmploymentType, Gender as HrGender } from '@/features/hr/types';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { ApiError } from '@/types/api';
@@ -115,6 +117,11 @@ export function DoctorFormModal({
   // The unlabelled trash icon on a negotiated per-test rate deleted it on one click. It changes
   // what every future invoice pays this referrer, so it asks first.
   const [deleteRateTarget, setDeleteRateTarget] = useState<DoctorTestRateRow | null>(null);
+  const [syncToHr, setSyncToHr] = useState(false);
+  const [hrDepartment, setHrDepartment] = useState<string>('AUTO');
+  const [hrEmploymentType, setHrEmploymentType] = useState<EmploymentType>('FULL_TIME');
+  const [hrGender, setHrGender] = useState<HrGender>('MALE');
+  const [hrBasicSalary, setHrBasicSalary] = useState<string>('0');
   const [loadingRates, setLoadingRates] = useState(false);
   const [rateTestId, setRateTestId] = useState('');
   const [rateCalcType, setRateCalcType] = useState<CommissionCalcType>('PERCENTAGE');
@@ -270,6 +277,11 @@ export function DoctorFormModal({
 
   useEffect(() => {
     if (!open) return;
+    setSyncToHr(false);
+    setHrDepartment('AUTO');
+    setHrEmploymentType('FULL_TIME');
+    setHrGender('MALE');
+    setHrBasicSalary('0');
     reset(
       doctor
         ? {
@@ -358,7 +370,71 @@ export function DoctorFormModal({
             )
             .catch(() => toast.error(t('Doctor saved, but some test commission rates could not be saved')));
         }
-        toast.success(isClient ? t('Referring client added') : t('Doctor added'));
+        if (syncToHr && values.referrerType === 'DOCTOR') {
+          const specLower = (values.specialization ?? '').toLowerCase();
+          const inferred =
+            hrDepartment !== 'AUTO'
+              ? hrDepartment
+              : specLower.includes('dent') || specLower.includes('ortho') || specLower.includes('endo') || specLower.includes('prostho')
+                ? 'DENTAL'
+                : specLower.includes('derm') || specLower.includes('skin') || specLower.includes('hair') || specLower.includes('laser') || specLower.includes('cosmet')
+                  ? 'DERMATOLOGY'
+                  : specLower.includes('physio') || specLower.includes('rehab')
+                    ? 'PHYSIOTHERAPY'
+                    : specLower.includes('patho')
+                      ? 'PATHOLOGY'
+                      : specLower.includes('radio') || specLower.includes('sono')
+                        ? 'RADIOLOGY'
+                        : 'OPD';
+          const deptLabelMap: Record<string, string> = {
+            DENTAL: 'Dental',
+            DERMATOLOGY: 'Dermatology',
+            PHYSIOTHERAPY: 'Physiotherapy',
+            PATHOLOGY: 'Pathology',
+            RADIOLOGY: 'Radiology',
+            OPD: 'OPD / Clinical',
+          };
+          const todayIso = new Date().toISOString().slice(0, 10);
+          try {
+            await hrApi.createEmployee({
+              fullName: saved.fullName,
+              gender: hrGender,
+              email: values.email || undefined,
+              phone: values.phone || undefined,
+              departmentName: deptLabelMap[inferred] ?? inferred,
+              departmentCode: inferred,
+              designation: values.specialization?.trim() || 'Consultant Doctor',
+              employmentType: hrEmploymentType,
+              status: 'ACTIVE',
+              joinDate: todayIso,
+              maritalStatus: 'SINGLE',
+              panNumber: values.panNumber || undefined,
+              licenseCouncil: values.nmcNumber ? 'NMC' : undefined,
+              licenseNumber: values.nmcNumber || undefined,
+              bankName: values.bankName || undefined,
+              bankAccountNumber: values.bankAccountNumber || undefined,
+              basicSalary: Number(hrBasicSalary) > 0 ? Number(hrBasicSalary) : 0,
+              allowances: 0,
+              ssfEnrolled: false,
+              pfEnrolled: false,
+              citMonthly: 0,
+              lifeInsuranceAnnual: 0,
+              medicalInsuranceAnnual: 0,
+              remoteAreaAllowance: 0,
+              disabledExemption: false,
+              consultantTdsRate:
+                values.tdsRate !== '' && values.tdsRate != null ? Number(values.tdsRate) : 15,
+              nightShiftAllowanceRate: 0,
+              defaultShift: 'DAY',
+              doctorId: saved.id,
+            });
+            toast.success(t('Doctor added and synced to HR Staff Directory'));
+          } catch {
+            toast.success(t('Doctor added (HR Staff Directory sync skipped — check HR permissions)'));
+          }
+        } else {
+          toast.success(isClient ? t('Referring client added') : t('Doctor added'));
+        }
       }
       onSaved(saved);
       onClose();
@@ -565,6 +641,78 @@ export function DoctorFormModal({
             </span>
           </label>
         </ModalSection>
+
+        {!doctor && !isClient && (
+          <ModalSection title={t('HR Staff Directory & Payroll Sync')}>
+            <label className="flex items-start gap-2.5 text-sm text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={syncToHr}
+                onChange={(e) => setSyncToHr(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>
+                <span className="font-medium">
+                  {t('Also add to HR Staff Directory (Attendance, Duty Roster & Payroll)')}
+                </span>
+                <span className="block text-xs text-muted">
+                  {t(
+                    'Creates a linked employee record for in-house Dentists, Dermatologists, Physiotherapists, or Specialists so they appear in Staff Directory, Attendance, and Payroll.',
+                  )}
+                </span>
+              </span>
+            </label>
+
+            {syncToHr && (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Select
+                  label={t('HR Department')}
+                  value={hrDepartment}
+                  onChange={(e) => setHrDepartment(e.target.value)}
+                  options={[
+                    { value: 'AUTO', label: t('Auto (from Specialization)') },
+                    { value: 'DENTAL', label: t('Dental') },
+                    { value: 'DERMATOLOGY', label: t('Dermatology') },
+                    { value: 'PHYSIOTHERAPY', label: t('Physiotherapy') },
+                    { value: 'OPD', label: t('OPD / Clinical') },
+                    { value: 'PATHOLOGY', label: t('Pathology') },
+                    { value: 'RADIOLOGY', label: t('Radiology') },
+                  ]}
+                />
+                <Select
+                  label={t('Employment Type')}
+                  value={hrEmploymentType}
+                  onChange={(e) => setHrEmploymentType(e.target.value as EmploymentType)}
+                  options={[
+                    { value: 'FULL_TIME', label: t('Full-Time') },
+                    { value: 'CONSULTANT', label: t('Consultant') },
+                    { value: 'PART_TIME', label: t('Part-Time') },
+                    { value: 'CONTRACT', label: t('Contract') },
+                  ]}
+                />
+                <Select
+                  label={t('Gender')}
+                  value={hrGender}
+                  onChange={(e) => setHrGender(e.target.value as HrGender)}
+                  options={[
+                    { value: 'MALE', label: t('Male') },
+                    { value: 'FEMALE', label: t('Female') },
+                    { value: 'OTHER', label: t('Other') },
+                  ]}
+                />
+                <Input
+                  label={t('Monthly Basic Salary (NPR)')}
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0 for commission-only"
+                  value={hrBasicSalary}
+                  onChange={(e) => setHrBasicSalary(e.target.value)}
+                />
+              </div>
+            )}
+          </ModalSection>
+        )}
 
         <ModalSection title={t('Catalog-Wise (Per-Test) Commission Rates')}>
           <p className="text-xs text-muted">

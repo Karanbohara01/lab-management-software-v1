@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Activity, CheckCircle2, ClipboardList, FileText, Phone, Receipt } from 'lucide-react';
+import { Activity, Calendar, CheckCircle2, ClipboardList, FileText, Phone, Receipt, Sparkles, Stethoscope } from 'lucide-react';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -194,6 +194,197 @@ export function PatientPortalPage() {
                   </Card>
                 )}
               </>
+            )}
+
+            {/* Dermatology Skincare Regimen & Aesthetic/Laser Procedures (QR Companion View) */}
+            {((data.dermVisits && data.dermVisits.length > 0) ||
+              (data.dermProcedures && data.dermProcedures.length > 0)) && (
+              <Card>
+                <CardBody className="space-y-4">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                    <Sparkles className="h-4 w-4 text-rose-500" aria-hidden />
+                    Dermatology Skincare Regimen &amp; Procedures
+                  </h2>
+
+                  {data.dermVisits && data.dermVisits.length > 0 && (
+                    <div className="space-y-3">
+                      {data.dermVisits.slice(0, 3).map((v) => (
+                        <div key={v.id} className="rounded-xl border border-border bg-surface-muted/30 p-3.5 space-y-2">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-bold text-foreground">
+                                {v.diagnosis || 'Dermatology Consultation'}
+                              </div>
+                              <div className="text-xs text-muted">
+                                {v.visitDate} · {v.doctorName}
+                                {v.fitzpatrickType ? ` · Fitzpatrick ${v.fitzpatrickType}` : ''}
+                                {v.skinType ? ` · ${v.skinType}` : ''}
+                              </div>
+                            </div>
+                            {v.followUpDate && (
+                              <Badge tone="info">
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="h-3 w-3" /> Follow-up: {v.followUpDate}
+                                </span>
+                              </Badge>
+                            )}
+                          </div>
+
+                          {v.homeCareRegimen && (
+                            <div className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5">
+                              <div className="text-[11px] font-bold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+                                Daily Skincare Regimen (AM / PM)
+                              </div>
+                              <div className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                                {v.homeCareRegimen}
+                              </div>
+                            </div>
+                          )}
+
+                          {v.sunscreenAdvice && (
+                            <div className="text-xs text-muted">
+                              <strong className="text-foreground">Sunscreen &amp; UV Care:</strong> {v.sunscreenAdvice}
+                            </div>
+                          )}
+
+                          {v.treatmentPlan && (
+                            <div className="text-xs text-muted">
+                              <strong className="text-foreground">Treatment Plan:</strong> {v.treatmentPlan}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {data.dermProcedures && data.dermProcedures.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        Laser &amp; Aesthetic Sessions
+                      </div>
+                      {data.dermProcedures.slice(0, 6).map((s) => (
+                        <div key={s.id} className="rounded-lg border border-border bg-surface p-3 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-sm font-semibold text-foreground">
+                              {s.procedureName}
+                              {s.totalSessions > 1 && (
+                                <span className="ml-1.5 font-mono text-xs text-muted">
+                                  (Session {s.sessionIndex}/{s.totalSessions})
+                                </span>
+                              )}
+                            </div>
+                            <Badge tone={s.status === 'COMPLETED' ? 'success' : 'info'}>
+                              {s.status.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-muted">
+                            {s.scheduledDate}
+                            {s.bodyArea ? ` · Area: ${s.bodyArea}` : ''}
+                            {s.performedBy ? ` · ${s.performedBy}` : ''}
+                          </div>
+                          {s.postCareNotes && (
+                            <div className="rounded-md bg-surface-muted/50 px-2.5 py-1.5 text-xs text-foreground">
+                              <strong>Post-Procedure Care:</strong> {s.postCareNotes}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+            )}
+
+            {/* Dental Care Plan, Treatments & Post-Op Aftercare (QR Companion View) */}
+            {((data.dentalVisits && data.dentalVisits.length > 0) ||
+              (data.dentalTreatments && data.dentalTreatments.length > 0)) && (
+              <Card>
+                <CardBody className="space-y-4">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                    <Stethoscope className="h-4 w-4 text-cyan-500" aria-hidden />
+                    Dental Care Plan &amp; Post-Op Aftercare
+                  </h2>
+
+                  {data.dentalVisits && data.dentalVisits.length > 0 && (
+                    <div className="space-y-3">
+                      {data.dentalVisits.slice(0, 3).map((v) => (
+                        <div key={v.id} className="rounded-xl border border-border bg-surface-muted/30 p-3.5 space-y-2">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-bold text-foreground">
+                                {v.diagnosis || 'Dental Consultation'}
+                              </div>
+                              <div className="text-xs text-muted">
+                                {v.visitDate} · {v.doctorName}
+                              </div>
+                            </div>
+                            {v.followUpDate && (
+                              <Badge tone="info">
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="h-3 w-3" /> Follow-up: {v.followUpDate}
+                                </span>
+                              </Badge>
+                            )}
+                          </div>
+
+                          {v.treatmentPlan && (
+                            <div className="text-xs text-muted">
+                              <strong className="text-foreground">Treatment Plan:</strong> {v.treatmentPlan}
+                            </div>
+                          )}
+
+                          {v.homeCareAdvice && (
+                            <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-2.5">
+                              <div className="text-[11px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-400">
+                                Oral Hygiene &amp; Home Care Advice
+                              </div>
+                              <div className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                                {v.homeCareAdvice}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {data.dentalTreatments && data.dentalTreatments.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        Dental Procedures &amp; Post-Op Instructions
+                      </div>
+                      {data.dentalTreatments.slice(0, 6).map((s) => (
+                        <div key={s.id} className="rounded-lg border border-border bg-surface p-3 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-sm font-semibold text-foreground">
+                              {s.procedureName}
+                              {s.toothNumbers && (
+                                <span className="ml-1.5 rounded bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[11px] text-cyan-700 dark:text-cyan-300">
+                                  Tooth #{s.toothNumbers}
+                                </span>
+                              )}
+                            </div>
+                            <Badge tone={s.status === 'COMPLETED' ? 'success' : 'info'}>
+                              {s.status.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-muted">
+                            {s.scheduledDate}
+                            {s.toothSurfaces ? ` · Surface: ${s.toothSurfaces}` : ''}
+                            {s.totalSessions > 1 ? ` · Visit ${s.sessionIndex}/${s.totalSessions}` : ''}
+                            {s.performedBy ? ` · ${s.performedBy}` : ''}
+                          </div>
+                          {s.postOpInstructions && (
+                            <div className="rounded-md bg-surface-muted/50 px-2.5 py-1.5 text-xs text-foreground">
+                              <strong>Post-Op Instructions:</strong> {s.postOpInstructions}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
             )}
 
             <Card>
