@@ -35,4 +35,17 @@ public interface PharmacyPrescriptionRepository extends JpaRepository<PharmacyPr
             @Param("status") String status,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT p FROM PharmacyPrescription p
+            WHERE p.status IN ('PENDING', 'PARTIALLY_DISPENSED', 'PARTIAL')
+              AND (:search IS NULL
+                   OR LOWER(p.prescriptionNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(p.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(p.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(p.patientPhone, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(p.doctorName, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY p.createdAt DESC, p.id DESC
+            """)
+    List<PharmacyPrescription> findPendingForCounter(@Param("search") String search, Pageable pageable);
 }

@@ -4,6 +4,8 @@ import np.com.lims.billing.dto.BillingCounterDtos.CatalogItem;
 import np.com.lims.billing.dto.BillingCounterDtos.CloseShiftRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.CollectSplitRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.CounterDashboardStats;
+import np.com.lims.billing.dto.BillingCounterDtos.DeclineItemRequest;
+import np.com.lims.billing.dto.BillingCounterDtos.LabOrderLineItem;
 import np.com.lims.billing.dto.BillingCounterDtos.OpenShiftRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.PendingDueItem;
 import np.com.lims.billing.dto.BillingCounterDtos.QuickBillLine;
@@ -48,9 +50,14 @@ import np.com.lims.ipd.entity.IpdAdmission;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
 import np.com.lims.ipd.service.IpdService;
 import np.com.lims.pharmacy.dto.PharmacyDtos;
+import np.com.lims.pharmacy.entity.PharmacyPrescription;
 import np.com.lims.pharmacy.entity.PharmacySale;
+import np.com.lims.pharmacy.repository.PharmacyPrescriptionRepository;
 import np.com.lims.pharmacy.repository.PharmacySaleRepository;
 import np.com.lims.pharmacy.service.PharmacyDispenseService;
+import np.com.lims.sample.SampleRepository;
+import np.com.lims.sample.entity.Sample;
+import np.com.lims.sample.entity.SampleStatus;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.opd.dto.OpdDtos;
@@ -130,8 +137,10 @@ public class BillingCounterService {
     private final DermatologyEnterpriseService dermatologyEnterpriseService;
     private final PharmacySaleRepository pharmacySaleRepository;
     private final PharmacyDispenseService pharmacyDispenseService;
+    private final PharmacyPrescriptionRepository pharmacyPrescriptionRepository;
     private final IpdAdmissionRepository ipdAdmissionRepository;
     private final IpdService ipdService;
+    private final SampleRepository sampleRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
@@ -163,8 +172,10 @@ public class BillingCounterService {
                                  DermatologyEnterpriseService dermatologyEnterpriseService,
                                  PharmacySaleRepository pharmacySaleRepository,
                                  PharmacyDispenseService pharmacyDispenseService,
+                                 PharmacyPrescriptionRepository pharmacyPrescriptionRepository,
                                  IpdAdmissionRepository ipdAdmissionRepository,
                                  IpdService ipdService,
+                                 SampleRepository sampleRepository,
                                  LaboratoryProfileService laboratoryProfileService,
                                  SequenceService sequenceService,
                                  AuditService auditService,
@@ -195,8 +206,10 @@ public class BillingCounterService {
         this.dermatologyEnterpriseService = dermatologyEnterpriseService;
         this.pharmacySaleRepository = pharmacySaleRepository;
         this.pharmacyDispenseService = pharmacyDispenseService;
+        this.pharmacyPrescriptionRepository = pharmacyPrescriptionRepository;
         this.ipdAdmissionRepository = ipdAdmissionRepository;
         this.ipdService = ipdService;
+        this.sampleRepository = sampleRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
@@ -887,6 +900,35 @@ public class BillingCounterService {
                     paid,
                     bal,
                     ps.getCreatedAt()
+            ));
+        }
+
+        // 6b-rx. Pending Doctor e-Prescriptions (awaiting dispensing at Pharmacy POS)
+        for (PharmacyPrescription rx : pharmacyPrescriptionRepository.findPendingForCounter(normalized, limit)) {
+            String meds = rx.getItems() == null || rx.getItems().isEmpty()
+                    ? "Doctor e-Prescription"
+                    : rx.getItems().stream()
+                    .map(it -> it.getItemName() + " ×" + (it.getQuantityPrescribed() != null ? it.getQuantityPrescribed() : 1))
+                    .limit(4)
+                    .collect(java.util.stream.Collectors.joining(", "))
+                    + (rx.getItems().size() > 4 ? " +" + (rx.getItems().size() - 4) + " more" : "");
+            String deptTag = rx.getDepartment() != null && !rx.getDepartment().isBlank() ? rx.getDepartment() : "OPD";
+            all.add(new PendingDueItem(
+                    "PHARMACY_RX",
+                    rx.getId(),
+                    rx.getPrescriptionNumber(),
+                    rx.getPatientId(),
+                    rx.getPatientName(),
+                    rx.getPatientMrn(),
+                    rx.getPatientPhone(),
+                    "PHARMACY",
+                    "e-Rx (" + deptTag + "): " + meds,
+                    rx.getDoctorName(),
+                    rx.getStatus(),
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    rx.getCreatedAt()
             ));
         }
 
@@ -1839,6 +1881,199 @@ public class BillingCounterService {
                         label, BigDecimal.ZERO, collected, null, adm.getFinalBillNumber()),
                 null, adm.getPatientId(), adm.getPatientName(), adm.getPatientMrn()
         );
+    }
+
+    /**
+     * Dismisses/cancels an unpaid, uninvoiced doctor-ordered procedure, lab order, consultation, or
+     * e-prescription when the patient declines it at the Billing Counter. Never cancels paid or
+     * invoiced items (those require a Credit Note / Refund).
+     */
+    @Transactional
+    public void declineItem(DeclineItemRequest req) {
+        String kind = req.kind().trim().toUpperCase();
+        String reason = StringUtils.hasText(req.reason()) ? req.reason().trim() : "Patient declined at Billing Counter";
+        Long id = req.id();
+
+        switch (kind) {
+            case "LAB_ORDER" -> {
+                if (invoiceRepository.findByOrderId(id).filter(i -> i.getStatus() == InvoiceStatus.ISSUED).isPresent()) {
+                    throw ApiException.conflict("Cannot decline an invoiced lab order. Issue a Credit Note instead.");
+                }
+                labOrderService.cancel(id, reason);
+            }
+            case "RADIOLOGY_ORDER" -> {
+                var r = TenantGuard.owned(radiologyOrderRepository.findById(id), np.com.lims.radiology.entity.RadiologyOrder::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("RadiologyOrder", id));
+                if (nvl(r.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid radiology order.");
+                }
+                r.setStatus("CANCELLED");
+                radiologyOrderRepository.save(r);
+            }
+            case "OPD_PROCEDURE" -> {
+                var po = TenantGuard.owned(opdProcedureOrderRepository.findById(id), np.com.lims.opd.entity.OpdProcedureOrder::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("OpdProcedureOrder", id));
+                if (po.getInvoiceId() != null || nvl(po.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced procedure.");
+                }
+                po.setStatus("CANCELLED");
+                opdProcedureOrderRepository.save(po);
+            }
+            case "OPD_VISIT" -> {
+                var ov = TenantGuard.owned(opdVisitRepository.findById(id), np.com.lims.opd.entity.OpdVisit::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("OpdVisit", id));
+                if (ov.getInvoiceId() != null || nvl(ov.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced OPD visit.");
+                }
+                ov.setStatus("CANCELLED");
+                opdVisitRepository.save(ov);
+            }
+            case "DENTAL_VISIT" -> {
+                var dv = TenantGuard.owned(dentalVisitRepository.findById(id), np.com.lims.dental.entity.DentalVisit::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("DentalVisit", id));
+                if (dv.getInvoiceId() != null || nvl(dv.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced dental visit.");
+                }
+                dentalService.updateVisitStatus(id, "CANCELLED");
+            }
+            case "DENTAL_TREATMENT" -> {
+                var dt = TenantGuard.owned(dentalTreatmentRepository.findById(id), np.com.lims.dental.entity.DentalTreatmentSession::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("DentalTreatmentSession", id));
+                if (dt.getInvoiceId() != null || nvl(dt.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced dental treatment.");
+                }
+                dt.setStatus("CANCELLED");
+                dentalTreatmentRepository.save(dt);
+            }
+            case "DERM_VISIT" -> {
+                var dv = TenantGuard.owned(dermVisitRepository.findById(id), DermVisit::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("DermVisit", id));
+                if (dv.getInvoiceId() != null || nvl(dv.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced dermatology visit.");
+                }
+                dermatologyService.updateVisitStatus(id, "CANCELLED");
+            }
+            case "DERM_SESSION" -> {
+                var ds = TenantGuard.owned(dermSessionRepository.findById(id), DermProcedureSession::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("DermProcedureSession", id));
+                if (ds.getInvoiceId() != null || nvl(ds.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced dermatology procedure.");
+                }
+                ds.setStatus("CANCELLED");
+                dermSessionRepository.save(ds);
+            }
+            case "DERM_HAIR_TRANSPLANT" -> {
+                var ht = TenantGuard.owned(dermHairTransplantRepository.findById(id), DermHairTransplant::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("DermHairTransplant", id));
+                if (ht.getInvoiceId() != null || nvl(ht.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced hair transplant case.");
+                }
+                ht.setStatus("CANCELLED");
+                dermHairTransplantRepository.save(ht);
+            }
+            case "PHARMACY_RX" -> {
+                var rx = TenantGuard.owned(pharmacyPrescriptionRepository.findById(id), PharmacyPrescription::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("PharmacyPrescription", id));
+                if ("COMPLETED".equalsIgnoreCase(rx.getStatus())) {
+                    throw ApiException.conflict("Prescription is already dispensed.");
+                }
+                rx.setStatus("CANCELLED");
+                pharmacyPrescriptionRepository.save(rx);
+            }
+            default -> throw ApiException.badRequest("This item cannot be declined directly from the counter: " + kind);
+        }
+
+        auditService.record("BILLING_COUNTER", "COUNTER_DECLINE", kind, id,
+                "Declined " + kind + " #" + id + " at Billing Counter: " + reason, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LabOrderLineItem> getLabOrderItems(Long orderId) {
+        LabOrder order = TenantGuard.owned(labOrderRepository.findById(orderId), LabOrder::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("LabOrder", orderId));
+        return order.getItems().stream()
+                .map(i -> new LabOrderLineItem(
+                        i.getId(),
+                        i.getTest() != null ? i.getTest().getId() : null,
+                        i.getTestCode(),
+                        i.getTestName(),
+                        i.getQuantity(),
+                        nvl(i.getUnitPrice()),
+                        nvl(i.getLineDiscount()),
+                        nvl(i.getLineTotal())))
+                .toList();
+    }
+
+    /**
+     * Removes a single declined test from an uninvoiced, uncollected LabOrder directly from the
+     * Billing Counter, recalculates the order total, and cleans up uncollected sample items.
+     * If the last remaining test is removed, the entire LabOrder is cancelled.
+     */
+    @Transactional
+    public List<LabOrderLineItem> removeLabOrderItem(Long orderId, Long itemId) {
+        LabOrder order = TenantGuard.owned(labOrderRepository.findById(orderId), LabOrder::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("LabOrder", orderId));
+        if (invoiceRepository.findByOrderId(orderId).filter(i -> i.getStatus() == InvoiceStatus.ISSUED).isPresent()) {
+            throw ApiException.conflict("Cannot remove tests from an order that already has an issued IRD invoice.");
+        }
+
+        List<Sample> orderSamples = sampleRepository.findByOrderIdOrderByIdAsc(orderId);
+        for (Sample s : orderSamples) {
+            boolean containsItem = s.getItems().stream()
+                    .anyMatch(si -> si.getOrderItem() != null && itemId.equals(si.getOrderItem().getId()));
+            if (containsItem) {
+                if (s.getStatus() != SampleStatus.AWAITING_COLLECTION) {
+                    throw ApiException.conflict(
+                            "Cannot remove this test because sample " + s.getAccessionNumber()
+                                    + " is already " + s.getStatus() + ".");
+                }
+                s.getItems().removeIf(si -> si.getOrderItem() != null && itemId.equals(si.getOrderItem().getId()));
+                if (s.getItems().isEmpty()) {
+                    sampleRepository.delete(s);
+                } else {
+                    sampleRepository.save(s);
+                }
+            }
+        }
+
+        boolean removed = order.removeItemForBilling(itemId);
+        if (!removed) {
+            throw ApiException.notFound("LabOrderItem", itemId);
+        }
+
+        if (order.getItems().isEmpty()) {
+            order.cancel("All tests declined by patient at Billing Counter");
+            labOrderRepository.save(order);
+            auditService.record("BILLING_COUNTER", "COUNTER_REMOVE_TEST", "LabOrder", orderId,
+                    "Removed last test item #" + itemId + " and cancelled order " + order.getOrderNumber(), null, null);
+            return List.of();
+        }
+
+        // Recalculate order totals cleanly from remaining lines
+        BigDecimal subtotal = order.getItems().stream()
+                .map(i -> nvl(i.getLineTotal()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        DiscountType dt = order.getDiscountType() != null ? order.getDiscountType() : DiscountType.NONE;
+        BigDecimal dv = nvl(order.getDiscountValue());
+        BigDecimal discAmt = switch (dt) {
+            case PERCENT -> subtotal.multiply(dv).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).min(subtotal);
+            case AMOUNT -> dv.min(subtotal).setScale(2, RoundingMode.HALF_UP);
+            case NONE -> BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        };
+        BigDecimal taxable = subtotal.subtract(discAmt).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal taxRate = nvl(order.getTaxRate());
+        BigDecimal taxAmt = taxRate.signum() > 0
+                ? taxable.multiply(taxRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = taxable.add(taxAmt).setScale(2, RoundingMode.HALF_UP);
+
+        order.applyPricing(dt, dv, taxRate, subtotal, discAmt, taxable, taxAmt, total);
+        labOrderRepository.save(order);
+        auditService.record("BILLING_COUNTER", "COUNTER_REMOVE_TEST", "LabOrder", orderId,
+                "Removed declined test item #" + itemId + " from order " + order.getOrderNumber()
+                        + "; new total NPR " + total, null, null);
+        return getLabOrderItems(orderId);
     }
 
     // ---- Shift Helpers ----

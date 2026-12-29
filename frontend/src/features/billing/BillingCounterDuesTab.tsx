@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Banknote,
   Calculator,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   CornerDownLeft,
   CreditCard,
+  ExternalLink,
   Percent,
   Phone,
+  Pill,
   Plus,
   QrCode,
   Search,
@@ -14,6 +19,8 @@ import {
   Stethoscope,
   Trash2,
   Wallet,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -35,6 +42,7 @@ import { FlatLabOrderIcon } from '@/features/pathology/PathologyFlatIcons';
 import { FlatTokenTicketIcon } from '@/features/opd/OpdFlatIcons';
 import {
   billingCounterApi,
+  type LabOrderLineItem,
   type PendingDueItem,
   type SettleItemsResponse,
   type SplitPaymentTenderPayload,
@@ -64,7 +72,7 @@ const DEPT_FILTERS: { key: DeptFilter; label: string }[] = [
   { key: 'PROCEDURE', label: 'Minor Procedures' },
   { key: 'OPD', label: 'OPD Consults' },
   { key: 'SPECIALTY', label: 'Dental & Derm' },
-  { key: 'PHARMACY', label: 'Pharmacy Credit' },
+  { key: 'PHARMACY', label: 'Pharmacy & Rx' },
   { key: 'IPD', label: 'IPD Dues' },
   { key: 'INVOICE', label: 'Unpaid Invoices' },
 ];
@@ -87,7 +95,8 @@ function matchesFilter(d: PendingDueItem, filter: DeptFilter): boolean {
       d.kind === 'DERM_SESSION' ||
       d.kind === 'DERM_HAIR_TRANSPLANT'
     );
-  if (filter === 'PHARMACY') return d.kind === 'PHARMACY_SALE' || d.department === 'PHARMACY';
+  if (filter === 'PHARMACY')
+    return d.kind === 'PHARMACY_SALE' || d.kind === 'PHARMACY_RX' || d.department === 'PHARMACY';
   if (filter === 'IPD') return d.kind === 'IPD_ADMISSION' || d.department === 'IPD';
   if (filter === 'INVOICE') return d.kind === 'INVOICE';
   return true;
@@ -111,7 +120,9 @@ function kindBadgeLabel(d: PendingDueItem): string {
     case 'DERM_HAIR_TRANSPLANT':
       return 'Dermatology';
     case 'PHARMACY_SALE':
-      return 'Pharmacy';
+      return 'Pharmacy Credit';
+    case 'PHARMACY_RX':
+      return 'Pharmacy e-Rx';
     case 'IPD_ADMISSION':
       return 'IPD';
     default:
@@ -137,6 +148,7 @@ function kindPillClasses(d: PendingDueItem): string {
     case 'DERM_HAIR_TRANSPLANT':
       return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300';
     case 'PHARMACY_SALE':
+    case 'PHARMACY_RX':
       return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300';
     case 'IPD_ADMISSION':
       return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300';
@@ -161,9 +173,25 @@ function kindFlatIcon(d: PendingDueItem) {
     case 'DERM_SESSION':
     case 'DERM_HAIR_TRANSPLANT':
       return <FlatDermDeskIcon className="h-4 w-4 shrink-0" />;
+    case 'PHARMACY_RX':
+    case 'PHARMACY_SALE':
+      return <Pill className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />;
     default:
       return <FlatFinInvoicesIcon className="h-4 w-4 shrink-0" />;
   }
+}
+
+function isCashCollectible(d: PendingDueItem): boolean {
+  return d.kind !== 'PHARMACY_RX';
+}
+
+function canDeclineItem(d: PendingDueItem): boolean {
+  return (
+    d.paidAmount <= 0 &&
+    d.kind !== 'INVOICE' &&
+    d.kind !== 'IPD_ADMISSION' &&
+    d.kind !== 'PHARMACY_SALE'
+  );
 }
 
 function initialsOf(name: string): string {
@@ -189,6 +217,7 @@ interface Props {
   loading: boolean;
   search: string;
   onSearchChange: (val: string) => void;
+  onRefresh: () => void;
   onSettled: (response: SettleItemsResponse) => void;
 }
 
@@ -197,6 +226,7 @@ export function BillingCounterDuesTab({
   loading,
   search,
   onSearchChange,
+  onRefresh,
   onSettled,
 }: Props) {
   const toast = useToast();
@@ -207,6 +237,11 @@ export function BillingCounterDuesTab({
   const [deptFilter, setDeptFilter] = useState<DeptFilter>('ALL');
   const [uncheckedKeys, setUncheckedKeys] = useState<Set<string>>(new Set());
   const [focusedGroupIdx, setFocusedGroupIdx] = useState<number>(0);
+  const [decliningKey, setDecliningKey] = useState<string | null>(null);
+  const [expandedLabOrders, setExpandedLabOrders] = useState<
+    Record<number, { loading: boolean; items: LabOrderLineItem[] }>
+  >({});
+  const [removingLabItemKey, setRemovingLabItemKey] = useState<string | null>(null);
 
   // Settlement modal state
   const [settlingItems, setSettlingItems] = useState<PendingDueItem[] | null>(null);
@@ -294,6 +329,106 @@ export function BillingCounterDuesTab({
       return next;
     });
   }
+
+  const handleDeclineItem = useCallback(
+    async (item: PendingDueItem) => {
+      const label = `${kindBadgeLabel(item)} ${item.refNumber} (${item.description})`;
+      if (
+        !window.confirm(
+          `Decline / cancel ${label}?\n\nThis will cancel the unpaid order and remove it from the billing queue (no commission or invoice will be generated).`,
+        )
+      ) {
+        return;
+      }
+      const k = itemKey(item);
+      setDecliningKey(k);
+      try {
+        await billingCounterApi.declineItem({
+          kind: item.kind,
+          id: item.id,
+          reason: 'Declined by patient at billing counter',
+        });
+        toast.success(`Cancelled ${item.refNumber}`);
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : 'Failed to cancel order');
+      } finally {
+        setDecliningKey(null);
+      }
+    },
+    [toast, onRefresh],
+  );
+
+  const toggleLabOrderItems = useCallback(
+    async (orderId: number) => {
+      if (expandedLabOrders[orderId]) {
+        setExpandedLabOrders((prev) => {
+          const next = { ...prev };
+          delete next[orderId];
+          return next;
+        });
+        return;
+      }
+      setExpandedLabOrders((prev) => ({
+        ...prev,
+        [orderId]: { loading: true, items: [] },
+      }));
+      try {
+        const items = await billingCounterApi.getLabOrderItems(orderId);
+        setExpandedLabOrders((prev) => ({
+          ...prev,
+          [orderId]: { loading: false, items },
+        }));
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : 'Failed to load lab order tests');
+        setExpandedLabOrders((prev) => {
+          const next = { ...prev };
+          delete next[orderId];
+          return next;
+        });
+      }
+    },
+    [expandedLabOrders, toast],
+  );
+
+  const handleRemoveLabTest = useCallback(
+    async (orderId: number, lineItem: LabOrderLineItem, totalInOrder: number) => {
+      const msg =
+        totalInOrder <= 1
+          ? `Remove "${lineItem.testName}"? This is the last test in the order, so the entire lab order will be cancelled.`
+          : `Remove "${lineItem.testName}" (${formatMoney(lineItem.lineTotal)}) from this lab order?`;
+      if (!window.confirm(msg)) return;
+      const key = `${orderId}:${lineItem.id}`;
+      setRemovingLabItemKey(key);
+      try {
+        await billingCounterApi.removeLabOrderItem(orderId, lineItem.id);
+        toast.success(
+          totalInOrder <= 1
+            ? `Removed ${lineItem.testName} and cancelled empty lab order`
+            : `Removed ${lineItem.testName} from order`,
+        );
+        if (totalInOrder <= 1) {
+          setExpandedLabOrders((prev) => {
+            const next = { ...prev };
+            delete next[orderId];
+            return next;
+          });
+        } else {
+          const remaining = await billingCounterApi.getLabOrderItems(orderId);
+          setExpandedLabOrders((prev) => ({
+            ...prev,
+            [orderId]: { loading: false, items: remaining },
+          }));
+        }
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : 'Failed to remove test from lab order');
+      } finally {
+        setRemovingLabItemKey(null);
+      }
+    },
+    [toast, onRefresh],
+  );
 
   const openSettleModal = useCallback(
     (items: PendingDueItem[], patientLabel: string) => {
@@ -493,9 +628,11 @@ export function BillingCounterDuesTab({
         const grp = patientGroups[focusedGroupIdx];
         if (grp) {
           e.preventDefault();
-          const chosen = grp.items.filter((it) => !uncheckedKeys.has(itemKey(it)));
-          const label = `${grp.patientName}${grp.patientMrn ? ` (${grp.patientMrn})` : ''}`;
-          openSettleModal(chosen, label);
+          const chosen = grp.items.filter((it) => isCashCollectible(it) && !uncheckedKeys.has(itemKey(it)));
+          if (chosen.length > 0) {
+            const label = `${grp.patientName}${grp.patientMrn ? ` (${grp.patientMrn})` : ''}`;
+            openSettleModal(chosen, label);
+          }
         }
       }
     };
@@ -601,7 +738,8 @@ export function BillingCounterDuesTab({
       ) : (
         <div className="space-y-3">
           {patientGroups.map((group, gIdx) => {
-            const selectedItems = group.items.filter((it) => !uncheckedKeys.has(itemKey(it)));
+            const collectibleItems = group.items.filter(isCashCollectible);
+            const selectedItems = collectibleItems.filter((it) => !uncheckedKeys.has(itemKey(it)));
             const selectedTotal = Number(selectedItems.reduce((s, x) => s + x.balanceDue, 0).toFixed(2));
             const patientLabel = `${group.patientName}${group.patientMrn ? ` (${group.patientMrn})` : ''}`;
             const isFocused = gIdx === focusedGroupIdx;
@@ -676,81 +814,219 @@ export function BillingCounterDuesTab({
                 <div className="divide-y divide-border bg-surface">
                   {group.items.map((item) => {
                     const k = itemKey(item);
-                    const checked = !uncheckedKeys.has(k);
+                    const collectible = isCashCollectible(item);
+                    const checked = collectible && !uncheckedKeys.has(k);
+                    const declinable = canDeclineItem(item);
+                    const isLabEditable = item.kind === 'LAB_ORDER' && item.paidAmount <= 0;
+                    const labExpanded = isLabEditable ? expandedLabOrders[item.id] : undefined;
+
                     return (
                       <div
                         key={k}
-                        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs transition ${
-                          checked ? 'bg-surface hover:bg-surface-muted/35' : 'bg-surface-muted/40 opacity-55'
+                        className={`px-4 py-3 text-xs transition ${
+                          !collectible || checked
+                            ? 'bg-surface hover:bg-surface-muted/35'
+                            : 'bg-surface-muted/40 opacity-55'
                         }`}
                       >
-                        <div className="flex min-w-0 flex-1 items-start gap-3">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleItem(k);
-                            }}
-                            className="mt-0.5 text-primary hover:opacity-80 cursor-pointer"
-                            aria-label={checked ? 'Uncheck order to defer' : 'Check order to bill'}
-                          >
-                            {checked ? (
-                              <CheckSquare className="h-4 w-4" />
-                            ) : (
-                              <Square className="h-4 w-4 text-muted" />
-                            )}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {kindFlatIcon(item)}
-                              <span
-                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${kindPillClasses(item)}`}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex min-w-0 flex-1 items-start gap-3">
+                            {collectible ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleItem(k);
+                                }}
+                                className="mt-0.5 text-primary hover:opacity-80 cursor-pointer"
+                                aria-label={checked ? 'Uncheck order to defer' : 'Check order to bill'}
                               >
-                                {kindBadgeLabel(item)}
+                                {checked ? (
+                                  <CheckSquare className="h-4 w-4" />
+                                ) : (
+                                  <Square className="h-4 w-4 text-muted" />
+                                )}
+                              </button>
+                            ) : (
+                              <span
+                                className="mt-0.5 flex h-4 w-4 items-center justify-center text-teal-600 dark:text-teal-400"
+                                title="Dispense in Pharmacy POS (FEFO batch & stock)"
+                              >
+                                <Pill className="h-3.5 w-3.5" />
                               </span>
-                              <span className="font-mono font-semibold text-foreground">{item.refNumber}</span>
-                              {item.orderStatus === 'DRAFT' && (
-                                <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                  Draft · Auto-confirms on pay
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {kindFlatIcon(item)}
+                                <span
+                                  className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${kindPillClasses(item)}`}
+                                >
+                                  {kindBadgeLabel(item)}
                                 </span>
-                              )}
-                              {item.doctorName && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-                                  <Stethoscope className="h-3 w-3 text-primary/70" />
-                                  {item.doctorName}
-                                </span>
-                              )}
+                                <span className="font-mono font-semibold text-foreground">{item.refNumber}</span>
+                                {item.orderStatus === 'DRAFT' && (
+                                  <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                    Draft · Auto-confirms on pay
+                                  </span>
+                                )}
+                                {item.doctorName && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                                    <Stethoscope className="h-3 w-3 text-primary/70" />
+                                    {item.doctorName}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 truncate text-xs font-medium text-foreground">
+                                {item.description}
+                              </div>
                             </div>
-                            <div className="mt-1 truncate text-xs font-medium text-foreground">
-                              {item.description}
-                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {collectible ? (
+                              <div className="text-right mr-1">
+                                <div className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                                  {formatMoney(item.balanceDue)}
+                                </div>
+                                {item.paidAmount > 0 && (
+                                  <div className="text-[10px] font-medium text-success">
+                                    Paid {formatMoney(item.paidAmount)} / {formatMoney(item.totalAmount)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="rounded-md border border-teal-200 bg-teal-50/70 px-2 py-0.5 text-[10px] font-medium text-teal-700 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300">
+                                Bill &amp; Dispense at Pharmacy
+                              </span>
+                            )}
+
+                            {item.kind === 'PHARMACY_RX' && (
+                              <Link
+                                to="/app/pharmacy/pos"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 rounded-lg border border-teal-300 bg-teal-600 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-teal-700 transition"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                Dispense in Pharmacy
+                              </Link>
+                            )}
+
+                            {isLabEditable && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleLabOrderItems(item.id);
+                                }}
+                                className="gap-1"
+                              >
+                                <span>{labExpanded ? 'Hide Tests' : 'Edit Tests'}</span>
+                                {labExpanded ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            )}
+
+                            {collectible && collectibleItems.length > 1 && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openSettleModal([item], patientLabel);
+                                }}
+                              >
+                                Bill Only
+                              </Button>
+                            )}
+
+                            {declinable && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={decliningKey === k}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDeclineItem(item);
+                                }}
+                                className="gap-1 text-danger hover:bg-danger/10 hover:text-danger"
+                                title="Patient declined this order — cancel and remove from billing queue"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                <span>{decliningKey === k ? 'Cancelling...' : 'Decline'}</span>
+                              </Button>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <div className="font-mono text-sm font-semibold text-foreground tabular-nums">
-                              {formatMoney(item.balanceDue)}
+                        {/* Inline Lab Order Test Editor (remove declined tests one-by-one) */}
+                        {labExpanded && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-2.5 ml-7 rounded-lg border border-border bg-surface-muted/50 p-2.5 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
+                              <span>Ordered Lab Tests — remove any test the patient declines:</span>
+                              {!labExpanded.loading && (
+                                <span className="font-mono">{labExpanded.items.length} tests</span>
+                              )}
                             </div>
-                            {item.paidAmount > 0 && (
-                              <div className="text-[10px] font-medium text-success">
-                                Paid {formatMoney(item.paidAmount)} / {formatMoney(item.totalAmount)}
+                            {labExpanded.loading ? (
+                              <div className="py-2 text-xs text-muted">Loading tests...</div>
+                            ) : labExpanded.items.length === 0 ? (
+                              <div className="py-1 text-xs text-muted">No tests in this order.</div>
+                            ) : (
+                              <div className="divide-y divide-border rounded-md border border-border bg-surface">
+                                {labExpanded.items.map((line) => {
+                                  const remKey = `${item.id}:${line.id}`;
+                                  const busy = removingLabItemKey === remKey;
+                                  return (
+                                    <div
+                                      key={line.id}
+                                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
+                                    >
+                                      <div className="min-w-0 flex items-center gap-2">
+                                        <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
+                                          {line.testCode}
+                                        </span>
+                                        <span className="truncate font-medium text-foreground">
+                                          {line.testName}
+                                        </span>
+                                        {line.quantity > 1 && (
+                                          <span className="text-[11px] text-muted">×{line.quantity}</span>
+                                        )}
+                                      </div>
+                                      <div className="flex shrink-0 items-center gap-2.5">
+                                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                                          {formatMoney(line.lineTotal)}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            void handleRemoveLabTest(
+                                              item.id,
+                                              line,
+                                              labExpanded.items.length,
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 rounded border border-danger/30 bg-danger/5 px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/15 disabled:opacity-50 cursor-pointer"
+                                          title="Remove this test from the lab order"
+                                        >
+                                          <X className="h-3 w-3" />
+                                          {busy ? '...' : 'Remove'}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
-                          {group.items.length > 1 && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openSettleModal([item], patientLabel);
-                              }}
-                            >
-                              Bill Only
-                            </Button>
-                          )}
-                        </div>
+                        )}
                       </div>
                     );
                   })}

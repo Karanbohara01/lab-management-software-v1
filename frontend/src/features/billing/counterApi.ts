@@ -53,8 +53,20 @@ export type PendingDueKind =
   | 'DERM_SESSION'
   | 'DERM_HAIR_TRANSPLANT'
   | 'PHARMACY_SALE'
+  | 'PHARMACY_RX'
   | 'IPD_ADMISSION'
   | 'INVOICE';
+
+export interface LabOrderLineItem {
+  id: number;
+  testId: number | null;
+  testCode: string;
+  testName: string;
+  quantity: number;
+  unitPrice: number;
+  lineDiscount: number;
+  lineTotal: number;
+}
 
 export interface PendingDueItem {
   kind: PendingDueKind | string;
@@ -170,6 +182,19 @@ export const billingCounterApi = {
 
   settleItems: (payload: SettleItemsPayload) =>
     httpClient.post<SettleItemsResponse>('/billing-counter/settle-items', payload).then((r) => r.data),
+
+  declineItem: (payload: { kind: string; id: number; reason?: string }) =>
+    httpClient.post<void>('/billing-counter/decline-item', payload).then((r) => r.data),
+
+  getLabOrderItems: (orderId: number) =>
+    httpClient
+      .get<LabOrderLineItem[]>(`/billing-counter/lab-orders/${orderId}/items`)
+      .then((r) => r.data),
+
+  removeLabOrderItem: (orderId: number, itemId: number) =>
+    httpClient
+      .delete<void>(`/billing-counter/lab-orders/${orderId}/items/${itemId}`)
+      .then((r) => r.data),
 
   activeShift: () =>
     httpClient.get<CashierShiftSummary | null>('/billing-counter/shifts/active').then((r) => r.data || null),

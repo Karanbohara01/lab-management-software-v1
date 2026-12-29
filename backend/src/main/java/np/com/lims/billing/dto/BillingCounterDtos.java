@@ -184,4 +184,23 @@ public final class BillingCounterDtos {
             int todayBillsCount
     ) {
     }
+
+    public record DeclineItemRequest(
+            @NotBlank String kind,
+            @NotNull Long id,
+            @Size(max = 300) String reason
+    ) {
+    }
+
+    public record LabOrderLineItem(
+            Long id,
+            Long testId,
+            String testCode,
+            String testName,
+            int quantity,
+            BigDecimal unitPrice,
+            BigDecimal lineDiscount,
+            BigDecimal lineTotal
+    ) {
+    }
 }

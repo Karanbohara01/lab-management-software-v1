@@ -6,6 +6,8 @@ import np.com.lims.billing.dto.BillingCounterDtos.CatalogItem;
 import np.com.lims.billing.dto.BillingCounterDtos.CloseShiftRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.CollectSplitRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.CounterDashboardStats;
+import np.com.lims.billing.dto.BillingCounterDtos.DeclineItemRequest;
+import np.com.lims.billing.dto.BillingCounterDtos.LabOrderLineItem;
 import np.com.lims.billing.dto.BillingCounterDtos.OpenShiftRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.PendingDueItem;
 import np.com.lims.billing.dto.BillingCounterDtos.QuickBillRequest;
@@ -15,6 +17,7 @@ import np.com.lims.billing.dto.BillingCounterDtos.ShiftSummary;
 import np.com.lims.billing.dto.BillingDtos;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,6 +78,27 @@ public class BillingCounterController {
     @PreAuthorize("hasAuthority('PERM_PAYMENT_WRITE')")
     public SettleItemsResponse settleItems(@Valid @RequestBody SettleItemsRequest request) {
         return counterService.settleItems(request);
+    }
+
+    @PostMapping("/decline-item")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_INVOICE_WRITE')")
+    public void declineItem(@Valid @RequestBody DeclineItemRequest request) {
+        counterService.declineItem(request);
+    }
+
+    @GetMapping("/lab-orders/{orderId}/items")
+    @PreAuthorize("hasAuthority('PERM_INVOICE_READ')")
+    public List<LabOrderLineItem> labOrderItems(@PathVariable Long orderId) {
+        return counterService.getLabOrderItems(orderId);
+    }
+
+    @DeleteMapping("/lab-orders/{orderId}/items/{itemId}")
+    @PreAuthorize("hasAuthority('PERM_INVOICE_WRITE')")
+    public List<LabOrderLineItem> removeLabOrderItem(
+            @PathVariable Long orderId,
+            @PathVariable Long itemId) {
+        return counterService.removeLabOrderItem(orderId, itemId);
     }
 
     @GetMapping("/shifts/active")

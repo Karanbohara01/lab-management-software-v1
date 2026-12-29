@@ -184,6 +184,17 @@ public class LabOrder extends BaseEntity {
         items.clear();
     }
 
+    /**
+     * Removes a single test line from a DRAFT or CONFIRMED (uninvoiced, uncollected) order when a
+     * patient declines that test at the billing counter.
+     */
+    public boolean removeItemForBilling(Long itemId) {
+        if (status == OrderStatus.CANCELLED) {
+            throw ApiException.conflict("Order " + orderNumber + " cannot be modified in status " + status);
+        }
+        return items.removeIf(i -> itemId.equals(i.getId()));
+    }
+
     public LabOrderItem addItem(LabTest test, int quantity, BigDecimal lineDiscount) {
         return addItem(test, quantity, lineDiscount, null);
     }

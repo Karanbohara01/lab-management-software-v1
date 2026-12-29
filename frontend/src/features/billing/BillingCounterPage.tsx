@@ -1542,6 +1542,10 @@ export function BillingCounterPage() {
           loading={duesLoading}
           search={duesSearch}
           onSearchChange={setDuesSearch}
+          onRefresh={() => {
+            loadDues();
+            loadCoreData();
+          }}
           onSettled={(res) => {
             setSettledReceipt(res);
             loadDues();
