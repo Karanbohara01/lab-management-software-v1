@@ -260,6 +260,7 @@ export interface CreatePhysioSessionPayload {
   patientPhone?: string;
   planId?: number;
   visitId?: number;
+  therapistId?: number;
   therapistName?: string;
   careSetting?: 'CLINIC' | 'HOME_VISIT';
   homeVisitAddress?: string;

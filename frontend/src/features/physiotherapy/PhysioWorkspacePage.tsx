@@ -36,6 +36,8 @@ import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { patientsApi } from '@/features/patients/api';
 import type { PatientListItem } from '@/features/patients/types';
+import { doctorsApi } from '@/features/doctors/api';
+import type { Doctor } from '@/features/doctors/types';
 import { settingsApi } from '@/features/settings/api';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import {
@@ -190,6 +192,17 @@ export function PhysioWorkspacePage() {
   const [plans, setPlans] = useState<PhysioTreatmentPlan[]>([]);
   const [sessions, setSessions] = useState<PhysioSession[]>([]);
   const [catalog, setCatalog] = useState<PhysioModality[]>([]);
+  const [therapists, setTherapists] = useState<Doctor[]>([]);
+  const [addTherapistOpen, setAddTherapistOpen] = useState(false);
+  const [newThName, setNewThName] = useState('');
+  const [newThQual, setNewThQual] = useState('BPT / MPT');
+  const [newThSpec, setNewThSpec] = useState('Physiotherapy & Rehabilitation');
+  const [newThPhone, setNewThPhone] = useState('');
+  const [newThRegNo, setNewThRegNo] = useState('');
+  const [newThFee, setNewThFee] = useState('600');
+  const [newThComm, setNewThComm] = useState('20');
+  const [newThPan, setNewThPan] = useState('');
+  const [savingTherapist, setSavingTherapist] = useState(false);
   const [payouts, setPayouts] = useState<TherapistPayoutSummary | null>(null);
   const [settledPayouts, setSettledPayouts] = useState<PhysioSettledPayout[]>([]);
   const [settleTarget, setSettleTarget] = useState<TherapistPayoutRow | null>(null);
@@ -214,6 +227,7 @@ export function PhysioWorkspacePage() {
 
   // New Visit Modal
   const [visitModalOpen, setVisitModalOpen] = useState(false);
+  const [visitDoctorId, setVisitDoctorId] = useState<number | undefined>(undefined);
   const [visitDoctor, setVisitDoctor] = useState('Dr. Rajesh Koirala');
   const [visitType, setVisitType] = useState('NEW_CONSULTATION');
   const [visitConcession, setVisitConcession] = useState<PhysioConcessionType>('NONE');
@@ -273,6 +287,7 @@ export function PhysioWorkspacePage() {
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [sessionPlanObj, setSessionPlanObj] = useState<PhysioTreatmentPlan | null>(null);
   const [sessionVisitId, setSessionVisitId] = useState<number | undefined>(undefined);
+  const [sessionTherapistId, setSessionTherapistId] = useState<number | undefined>(undefined);
   const [sessionTherapist, setSessionTherapist] = useState('Dr. Rajesh Koirala');
   const [sessionCareSetting, setSessionCareSetting] = useState<'CLINIC' | 'HOME_VISIT'>('CLINIC');
   const [sessionHomeAddress, setSessionHomeAddress] = useState('');
@@ -308,7 +323,7 @@ export function PhysioWorkspacePage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [st, vs, pls, ses, cat, pay, hist, prof] = await Promise.all([
+      const [st, vs, pls, ses, cat, pay, hist, docsPage, prof] = await Promise.all([
         physioApi.stats(),
         physioApi.listVisits(),
         physioApi.listPlans(),
@@ -316,6 +331,7 @@ export function PhysioWorkspacePage() {
         physioApi.listCatalog(false),
         physioApi.therapistPayouts({ from: payoutFrom, to: payoutTo }).catch(() => null),
         physioApi.settledPayoutHistory().catch(() => [] as PhysioSettledPayout[]),
+        doctorsApi.list({ activeOnly: true, referrerType: 'DOCTOR', size: 200 }).catch(() => null),
         settingsApi.getLaboratory().catch(() => settingsApi.getBranding().catch(() => null)) as Promise<any>,
       ]);
       setStats(st);
@@ -325,6 +341,17 @@ export function PhysioWorkspacePage() {
       setCatalog(cat);
       if (pay) setPayouts(pay);
       setSettledPayouts(hist);
+      if (docsPage?.content) {
+        setTherapists(docsPage.content);
+        const firstDoc = docsPage.content[0];
+        if (firstDoc) {
+          setVisitDoctor((cur) => (cur && cur !== 'Dr. Rajesh Koirala' ? cur : firstDoc.fullName));
+          setVisitDoctorId((cur) => cur ?? firstDoc.id);
+          setPlanTherapist((cur) => (cur && cur !== 'Dr. Rajesh Koirala' ? cur : firstDoc.fullName));
+          setSessionTherapist((cur) => (cur && cur !== 'Dr. Rajesh Koirala' ? cur : firstDoc.fullName));
+          setSessionTherapistId((cur) => cur ?? firstDoc.id);
+        }
+      }
       if (prof) {
         setClinicInfo({
           name: prof.name || 'Physiotherapy Clinic',
@@ -460,6 +487,7 @@ export function PhysioWorkspacePage() {
     try {
       await physioApi.createVisit({
         patientId: pickedPatient.id,
+        doctorId: visitDoctorId,
         doctorName: visitDoctor.trim() || 'Physiotherapist',
         visitType,
         concessionType: visitConcession,
@@ -707,6 +735,7 @@ export function PhysioWorkspacePage() {
         patientId: pickedPatient.id,
         planId: sessionPlanObj?.id,
         visitId: sessionVisitId,
+        therapistId: sessionTherapistId,
         therapistName: sessionTherapist.trim() || 'Dr. Rajesh Koirala',
         careSetting: sessionCareSetting,
         homeVisitAddress: sessionCareSetting === 'HOME_VISIT' ? sessionHomeAddress.trim() || undefined : undefined,
@@ -1533,15 +1562,56 @@ export function PhysioWorkspacePage() {
         <div className="space-y-4">
           <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-semibold text-foreground">Physiotherapist Productivity &amp; Commission Payouts</div>
-              <div className="text-xs text-muted">Tracks clinic sessions, home visits, prepaid package slices, commission earned, and 15% Nepal TDS.</div>
+              <div className="text-sm font-semibold text-foreground">Physiotherapist Directory, Productivity &amp; Commission Payouts</div>
+              <div className="text-xs text-muted">Add physiotherapists, track clinic/home-visit sessions, compute 15% Nepal TDS, and post payouts to GL.</div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => setAddTherapistOpen(true)} className="gap-1.5">
+                <Plus className="h-3.5 w-3.5" />
+                Add Therapist
+              </Button>
               <Input type="date" className="h-8 w-36 text-xs" value={payoutFrom} onChange={(e) => setPayoutFrom(e.target.value)} />
               <span className="text-xs text-muted">to</span>
               <Input type="date" className="h-8 w-36 text-xs" value={payoutTo} onChange={(e) => setPayoutTo(e.target.value)} />
               <Button size="sm" variant="secondary" onClick={() => void loadAll()}>Apply</Button>
             </div>
+          </Card>
+
+          {/* Registered Clinic Therapists Strip */}
+          <Card className="p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                Active Clinic Physiotherapists ({therapists.length})
+              </div>
+              <Link to="/app/doctors" className="text-[11px] font-semibold text-primary hover:underline">
+                Manage All in Doctors Directory →
+              </Link>
+            </div>
+            {therapists.length === 0 ? (
+              <div className="text-xs text-muted">
+                No physiotherapists added yet. Click <strong>+ Add Therapist</strong> to add your team (auto-fills Visit, Plan &amp; Session dropdowns and default commission %).
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {therapists.map((t) => (
+                  <div
+                    key={t.id}
+                    className="rounded-lg border border-border/80 bg-surface-muted/30 px-3 py-1.5 text-xs flex items-center gap-2.5"
+                  >
+                    <div>
+                      <div className="font-semibold text-foreground">{t.fullName}</div>
+                      <div className="text-[10.5px] text-muted">
+                        {[t.qualification, t.specialization, t.phone].filter(Boolean).join(' · ') || 'Physiotherapist'}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono text-[10.5px] border-l border-border/60 pl-2">
+                      {t.consultationFee != null && <div className="text-foreground">OPD {formatMoney(t.consultationFee)}</div>}
+                      {t.commissionRate != null && <div className="text-primary font-semibold">{t.commissionRate}% comm</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1770,8 +1840,42 @@ export function PhysioWorkspacePage() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Physiotherapist / Doctor</label>
-              <Input value={visitDoctor} onChange={(e) => setVisitDoctor(e.target.value)} />
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-muted">Physiotherapist / Doctor</label>
+                <button
+                  type="button"
+                  onClick={() => setAddTherapistOpen(true)}
+                  className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                >
+                  + Add Therapist
+                </button>
+              </div>
+              {therapists.length > 0 ? (
+                <select
+                  value={visitDoctor}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setVisitDoctor(name);
+                    const found = therapists.find((d) => d.fullName === name);
+                    setVisitDoctorId(found?.id);
+                    if (found?.consultationFee != null && found.consultationFee > 0) {
+                      setVisitFee(String(found.consultationFee));
+                    }
+                  }}
+                  className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-xs text-foreground"
+                >
+                  {therapists.map((d) => (
+                    <option key={d.id} value={d.fullName}>
+                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}
+                    </option>
+                  ))}
+                  {!therapists.some((d) => d.fullName === visitDoctor) && visitDoctor && (
+                    <option value={visitDoctor}>{visitDoctor}</option>
+                  )}
+                </select>
+              ) : (
+                <Input value={visitDoctor} onChange={(e) => setVisitDoctor(e.target.value)} />
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Visit Type</label>
@@ -2325,8 +2429,34 @@ export function PhysioWorkspacePage() {
               <Input placeholder="e.g. Cervical Spondylosis / Post-ACL Rehab" value={planDiagnosis} onChange={(e) => setPlanDiagnosis(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Physiotherapist</label>
-              <Input value={planTherapist} onChange={(e) => setPlanTherapist(e.target.value)} />
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-muted">Physiotherapist</label>
+                <button
+                  type="button"
+                  onClick={() => setAddTherapistOpen(true)}
+                  className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+              {therapists.length > 0 ? (
+                <select
+                  value={planTherapist}
+                  onChange={(e) => setPlanTherapist(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-xs text-foreground"
+                >
+                  {therapists.map((d) => (
+                    <option key={d.id} value={d.fullName}>
+                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}
+                    </option>
+                  ))}
+                  {!therapists.some((d) => d.fullName === planTherapist) && planTherapist && (
+                    <option value={planTherapist}>{planTherapist}</option>
+                  )}
+                </select>
+              ) : (
+                <Input value={planTherapist} onChange={(e) => setPlanTherapist(e.target.value)} />
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Planned Sessions</label>
@@ -2602,8 +2732,42 @@ export function PhysioWorkspacePage() {
             {/* Therapist, Commission %, Concession & VAS */}
             <div className="grid grid-cols-12 gap-2">
               <div className="col-span-6">
-                <label className="mb-1 block text-[11px] font-medium text-muted">Physiotherapist</label>
-                <Input className="h-8 text-xs" value={sessionTherapist} onChange={(e) => setSessionTherapist(e.target.value)} />
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="block text-[11px] font-medium text-muted">Physiotherapist</label>
+                  <button
+                    type="button"
+                    onClick={() => setAddTherapistOpen(true)}
+                    className="text-[10.5px] font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                </div>
+                {therapists.length > 0 ? (
+                  <select
+                    value={sessionTherapist}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      setSessionTherapist(name);
+                      const found = therapists.find((d) => d.fullName === name);
+                      setSessionTherapistId(found?.id);
+                      if (found?.commissionRate != null) {
+                        setSessionCommPct(String(found.commissionRate));
+                      }
+                    }}
+                    className="h-8 w-full rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
+                  >
+                    {therapists.map((d) => (
+                      <option key={d.id} value={d.fullName}>
+                        {d.fullName}{d.commissionRate != null ? ` (${d.commissionRate}%)` : ''}
+                      </option>
+                    ))}
+                    {!therapists.some((d) => d.fullName === sessionTherapist) && sessionTherapist && (
+                      <option value={sessionTherapist}>{sessionTherapist}</option>
+                    )}
+                  </select>
+                ) : (
+                  <Input className="h-8 text-xs" value={sessionTherapist} onChange={(e) => setSessionTherapist(e.target.value)} />
+                )}
               </div>
               <div className="col-span-3">
                 <label className="mb-1 block text-[11px] font-medium text-muted">Comm %</label>
@@ -2942,6 +3106,106 @@ export function PhysioWorkspacePage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* MODAL 8: ADD PHYSIOTHERAPIST TO CLINIC DIRECTORY */}
+      <Modal
+        open={addTherapistOpen}
+        onClose={() => !savingTherapist && setAddTherapistOpen(false)}
+        title="Add Physiotherapist"
+        description="Adds therapist to your clinic directory with default OPD consultation fee and session commission % (15% TDS)."
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAddTherapistOpen(false)} disabled={savingTherapist}>
+              Cancel
+            </Button>
+            <Button
+              disabled={savingTherapist}
+              onClick={async () => {
+                if (!newThName.trim()) {
+                  toast.error('Therapist full name is required');
+                  return;
+                }
+                setSavingTherapist(true);
+                try {
+                  const created = await doctorsApi.create({
+                    referrerType: 'DOCTOR',
+                    fullName: newThName.trim(),
+                    qualification: newThQual.trim() || undefined,
+                    specialization: newThSpec.trim() || 'Physiotherapy & Rehabilitation',
+                    phone: newThPhone.trim() || undefined,
+                    nmcNumber: newThRegNo.trim() || undefined,
+                    panNumber: newThPan.trim() || undefined,
+                    consultationFee: Math.max(0, parseFloat(newThFee || '600') || 600),
+                    commissionRate: Math.max(0, Math.min(100, parseFloat(newThComm || '20') || 0)),
+                    tdsRate: 15,
+                  });
+                  toast.success(`Added therapist ${created.fullName}`);
+                  setVisitDoctor(created.fullName);
+                  setVisitDoctorId(created.id);
+                  setPlanTherapist(created.fullName);
+                  setSessionTherapist(created.fullName);
+                  setSessionTherapistId(created.id);
+                  if (created.commissionRate != null) setSessionCommPct(String(created.commissionRate));
+                  setNewThName('');
+                  setNewThPhone('');
+                  setNewThRegNo('');
+                  setNewThPan('');
+                  setAddTherapistOpen(false);
+                  await loadAll();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to add therapist');
+                } finally {
+                  setSavingTherapist(false);
+                }
+              }}
+            >
+              {savingTherapist ? 'Saving...' : 'Save Therapist'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Full Name *</label>
+            <Input
+              value={newThName}
+              onChange={(e) => setNewThName(e.target.value)}
+              placeholder="e.g. Dr. Ramesh Adhikari"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Qualification</label>
+              <Input value={newThQual} onChange={(e) => setNewThQual(e.target.value)} placeholder="BPT / MPT (Ortho)" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Specialization</label>
+              <Input value={newThSpec} onChange={(e) => setNewThSpec(e.target.value)} placeholder="Physiotherapy" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Phone Number</label>
+              <Input value={newThPhone} onChange={(e) => setNewThPhone(e.target.value)} placeholder="98XXXXXXXX" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">NHPC / NMC Reg. No.</label>
+              <Input value={newThRegNo} onChange={(e) => setNewThRegNo(e.target.value)} placeholder="NHPC-PT-..." />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">OPD Consult Fee (NPR)</label>
+              <Input type="number" className="font-mono" value={newThFee} onChange={(e) => setNewThFee(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Default Commission (%)</label>
+              <Input type="number" min="0" max="100" className="font-mono" value={newThComm} onChange={(e) => setNewThComm(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">PAN Number (for 15% TDS certificate)</label>
+            <Input value={newThPan} onChange={(e) => setNewThPan(e.target.value)} placeholder="Optional 9-digit PAN" />
+          </div>
+        </div>
       </Modal>
     </div>
   );
