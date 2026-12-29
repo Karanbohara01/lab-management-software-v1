@@ -32,6 +32,8 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { StatTileRow, type StatTileData } from '@/features/dashboard/components/StatTile';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { adminApi } from './api';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
@@ -51,7 +53,9 @@ function dt(iso: string | null): string {
 export function ControlCenterPage() {
   const t = useT();
   const navigate = useNavigateFrom();
+  const { hasPermission } = useAuth();
   const { hasAnyHospitalModule } = useModuleAccess();
+  const canOpenBackups = hasPermission(PERMISSIONS.BACKUP_READ) && hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const { data: status, loading, error, refetch } = useQuery(() => adminApi.systemStatus(), []);
 
   if (loading && !status) return <LoadingState label={t('Loading system status…')} />;
@@ -88,7 +92,9 @@ export function ControlCenterPage() {
       icon: FlatOpsControlIcon,
       to: '/app/settings',
     },
-    { label: t('Backups'), description: t('Run and download database backups'), icon: FlatPlatformCatalogIcon, to: '/app/backups' },
+    ...(canOpenBackups
+      ? [{ label: t('Backups'), description: t('Run and download database backups'), icon: FlatPlatformCatalogIcon, to: '/app/backups' }]
+      : []),
   ];
 
   return (
@@ -158,10 +164,16 @@ export function ControlCenterPage() {
                 <span className="text-muted">{t('No backups yet')}</span>
               )}
             </div>
-            <Button variant="secondary" className="w-full" onClick={() => navigate('/app/backups')}>
-              <Database className="h-4 w-4" aria-hidden />
-              {t('Open backups')}
-            </Button>
+            {canOpenBackups ? (
+              <Button variant="secondary" className="w-full" onClick={() => navigate('/app/backups')}>
+                <Database className="h-4 w-4" aria-hidden />
+                {t('Open backups')}
+              </Button>
+            ) : (
+              <p className="rounded-lg border border-border/70 bg-surface-muted/40 px-3 py-2 text-xs text-muted">
+                {t('Automated nightly database backups are managed by platform operations. Contact platform support if you ever need a restore.')}
+              </p>
+            )}
           </CardBody>
         </Card>
       </div>
