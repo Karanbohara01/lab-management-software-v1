@@ -807,6 +807,75 @@ public class RevenueQueries {
         };
     }
 
+    public Object[] physioRollup(Long orgId, Long branchId, Instant from, Instant to) {
+        String fromStr = MYSQL_UTC.format(from);
+        String toStr = MYSQL_UTC.format(to);
+        Object[] visitsPeriod = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*),"
+                        + " COALESCE(SUM(COALESCE(inv.total_amount, v.net_fee)), 0),"
+                        + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(v.paid_amount, v.net_fee))), 0)"
+                        + " FROM physio_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND COALESCE(inv.issued_at, v.created_at) >= :from"
+                        + " AND COALESCE(inv.issued_at, v.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .setParameter("from", fromStr)
+                .setParameter("to", toStr)
+                .getSingleResult();
+        Object[] sessionsPeriod = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*),"
+                        + " COALESCE(SUM(COALESCE(inv.total_amount, s.net_amount)), 0),"
+                        + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(s.paid_amount, s.net_amount))), 0)"
+                        + " FROM physio_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND COALESCE(inv.issued_at, s.created_at) >= :from"
+                        + " AND COALESCE(inv.issued_at, s.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .setParameter("from", fromStr)
+                .setParameter("to", toStr)
+                .getSingleResult();
+        Object visitsDue = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, v.net_fee)"
+                        + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), v.paid_amount))), 0)"
+                        + " FROM physio_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .getSingleResult();
+        Object sessionsDue = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, s.net_amount)"
+                        + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), s.paid_amount))), 0)"
+                        + " FROM physio_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .getSingleResult();
+        return new Object[]{
+                count(visitsPeriod[0]) + count(sessionsPeriod[0]),
+                money(visitsPeriod[1]).add(money(sessionsPeriod[1])),
+                money(visitsPeriod[2]).add(money(sessionsPeriod[2])),
+                money(visitsDue).add(money(sessionsDue))
+        };
+    }
+
     // ----- profitability: COGS, doctor commissions, operating expenses & payroll ----------------
 
     /** Reagent BOM cost consumed in the period (branch-scoped via test_result -> order/patient). */
