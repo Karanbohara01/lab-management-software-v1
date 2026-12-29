@@ -65,6 +65,7 @@ import {
 import {
   DEFAULT_MACHINE_PARAMS,
   PHYSIO_TEMPLATES,
+  printCitizenCharterPoster,
   printPhysioDischargeSummary,
   printPhysioPrescriptionAndCard,
   shareMissedSessionWhatsApp,
@@ -188,7 +189,7 @@ export function PhysioWorkspacePage() {
   };
 
   const [loading, setLoading] = useState(true);
-  const [clinicInfo, setClinicInfo] = useState({ name: 'Physiotherapy Clinic', address: '', phone: '', pan: '' });
+  const [clinicInfo, setClinicInfo] = useState({ name: 'Physiotherapy Clinic', address: '', phone: '', pan: '', regNo: '' });
   const [stats, setStats] = useState<PhysioDashboardStats | null>(null);
   const [visits, setVisits] = useState<PhysioVisit[]>([]);
   const [plans, setPlans] = useState<PhysioTreatmentPlan[]>([]);
@@ -367,6 +368,7 @@ export function PhysioWorkspacePage() {
           address: [prof.addressLine, prof.city].filter(Boolean).join(', '),
           phone: prof.phone || '',
           pan: prof.panNumber || '',
+          regNo: prof.accreditationNumber || '',
         });
       }
     } catch (err) {
@@ -465,6 +467,28 @@ export function PhysioWorkspacePage() {
     }
     return list;
   }, [therapists, hrEmployees]);
+
+  const handlePrintRxCard = async (visit?: PhysioVisit | null, plan?: PhysioTreatmentPlan | null) => {
+    const pid = visit?.patientId ?? plan?.patientId;
+    let portalUrl: string | null = null;
+    if (pid) {
+      try {
+        const link = await patientsApi.portalLink(pid);
+        portalUrl = link.url;
+      } catch {
+        portalUrl = null;
+      }
+    }
+    await printPhysioPrescriptionAndCard({
+      clinicName: clinicInfo.name,
+      clinicAddress: clinicInfo.address,
+      clinicPhone: clinicInfo.phone,
+      clinicPan: clinicInfo.pan,
+      visit,
+      plan,
+      portalUrl,
+    });
+  };
 
   // Patient contraindications lookup for live safety alert during therapy session logging
   const activePatientContraindications = useMemo(() => {
@@ -1185,17 +1209,8 @@ export function PhysioWorkspacePage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              title="Print Physio Rx, Home Exercises (EN/NE) & Attendance Card"
-                              onClick={() =>
-                                printPhysioPrescriptionAndCard({
-                                  clinicName: clinicInfo.name,
-                                  clinicAddress: clinicInfo.address,
-                                  clinicPhone: clinicInfo.phone,
-                                  clinicPan: clinicInfo.pan,
-                                  visit: v,
-                                  plan: matchedPlan,
-                                })
-                              }
+                              title="Print Physio Rx, Home Exercises (EN/NE) & QR Attendance Card"
+                              onClick={() => void handlePrintRxCard(v, matchedPlan)}
                             >
                               <Printer className="h-3.5 w-3.5" />
                             </Button>
@@ -1363,17 +1378,8 @@ export function PhysioWorkspacePage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          title="Print Attendance Card"
-                          onClick={() =>
-                            printPhysioPrescriptionAndCard({
-                              clinicName: clinicInfo.name,
-                              clinicAddress: clinicInfo.address,
-                              clinicPhone: clinicInfo.phone,
-                              clinicPan: clinicInfo.pan,
-                              visit: linkedVisit,
-                              plan: p,
-                            })
-                          }
+                          title="Print QR Attendance Card"
+                          onClick={() => void handlePrintRxCard(linkedVisit, p)}
                         >
                           <Printer className="h-3.5 w-3.5" />
                         </Button>
@@ -1568,7 +1574,25 @@ export function PhysioWorkspacePage() {
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  printCitizenCharterPoster({
+                    clinicName: clinicInfo.name,
+                    clinicAddress: clinicInfo.address,
+                    clinicPhone: clinicInfo.phone,
+                    clinicPan: clinicInfo.pan,
+                    clinicReg: clinicInfo.regNo,
+                    catalog,
+                  })
+                }
+                className="gap-1.5"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print Citizen Charter (वडा-पत्र)
+              </Button>
               <Button size="sm" variant="secondary" onClick={() => void handleSeedRateCard()} className="gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
                 Load 27 Standard Modalities
@@ -2038,12 +2062,8 @@ export function PhysioWorkspacePage() {
                     size="sm"
                     variant="secondary"
                     onClick={() =>
-                      printPhysioPrescriptionAndCard({
-                        clinicName: clinicInfo.name,
-                        clinicAddress: clinicInfo.address,
-                        clinicPhone: clinicInfo.phone,
-                        clinicPan: clinicInfo.pan,
-                        visit: {
+                      void handlePrintRxCard(
+                        {
                           ...assessVisit,
                           bodyRegion: assessRegion,
                           bodyPainMapJson: JSON.stringify(assessPainPoints),
@@ -2055,7 +2075,8 @@ export function PhysioWorkspacePage() {
                           clinicalNotes: assessNotes,
                           homeExercisePlan: assessHomeEx,
                         },
-                      })
+                        plans.find((p) => p.patientId === assessVisit.patientId),
+                      )
                     }
                     className="gap-1.5"
                   >

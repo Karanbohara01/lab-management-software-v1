@@ -1,4 +1,5 @@
-import type { PhysioSession, PhysioTreatmentPlan, PhysioVisit } from './api';
+import QRCode from 'qrcode';
+import type { PhysioModality, PhysioSession, PhysioTreatmentPlan, PhysioVisit } from './api';
 import { CONTRAINDICATIONS, parseContraindications, parsePainMap } from './BodyPainMap';
 import { buildVasTrendSvgForPrint, extractVasSeries } from './PhysioProgressChart';
 
@@ -131,15 +132,24 @@ function printHtmlViaIframe(html: string) {
   }, 120);
 }
 
-export function printPhysioPrescriptionAndCard(opts: {
+export async function printPhysioPrescriptionAndCard(opts: {
   clinicName: string;
   clinicAddress: string;
   clinicPhone: string;
   clinicPan?: string;
   visit?: PhysioVisit | null;
   plan?: PhysioTreatmentPlan | null;
+  portalUrl?: string | null;
 }) {
-  const { clinicName, clinicAddress, clinicPhone, clinicPan, visit, plan } = opts;
+  const { clinicName, clinicAddress, clinicPhone, clinicPan, visit, plan, portalUrl } = opts;
+  let qrDataUrl: string | null = null;
+  if (portalUrl) {
+    try {
+      qrDataUrl = await QRCode.toDataURL(portalUrl, { width: 120, margin: 1 });
+    } catch {
+      qrDataUrl = null;
+    }
+  }
   const patientName = visit?.patientName || plan?.patientName || 'Patient';
   const patientMrn = visit?.patientMrn || plan?.patientMrn || '—';
   const patientPhone = visit?.patientPhone || plan?.patientPhone || '—';
@@ -188,6 +198,10 @@ export function printPhysioPrescriptionAndCard(opts: {
   .smark { font-size: 9px; margin-top: 6px; color: #64748b; }
   .stamp.done .smark { color: #15803d; font-weight: 700; }
   footer { margin-top: 18px; padding-top: 8px; border-top: 1px dashed #94a3b8; display: flex; justify-content: space-between; font-size: 10px; color: #475569; }
+  .qrWrap { display: flex; align-items: center; gap: 10px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 6px; padding: 6px 8px; }
+  .qrWrap img { width: 64px; height: 64px; display: block; border-radius: 4px; background: #fff; padding: 2px; border: 1px solid #e2e8f0; }
+  .qrText { font-size: 9.5px; color: #334155; max-width: 190px; }
+  .qrText strong { display: block; color: #0284c7; font-size: 10px; margin-bottom: 2px; }
 </style>
 </head>
 <body>
@@ -196,10 +210,23 @@ export function printPhysioPrescriptionAndCard(opts: {
       <h1>${esc(clinicName)}</h1>
       <div class="sub">${esc([clinicAddress, clinicPhone ? 'Tel: ' + clinicPhone : '', clinicPan ? 'PAN: ' + clinicPan : ''].filter(Boolean).join(' · '))}</div>
     </div>
-    <div class="meta">
-      <div class="badge">Physiotherapy Rx &amp; Attendance Card</div>
-      <div>Date: ${esc(new Date().toLocaleDateString())}</div>
-      <div>Ref: ${esc(visit?.visitNumber || plan?.planNumber || '—')}</div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="meta">
+        <div class="badge">Physiotherapy Rx &amp; Attendance Card</div>
+        <div>Date: ${esc(new Date().toLocaleDateString())}</div>
+        <div>Ref: ${esc(visit?.visitNumber || plan?.planNumber || '—')}</div>
+      </div>
+      ${
+        qrDataUrl
+          ? `<div class="qrWrap">
+               <img src="${qrDataUrl}" alt="Patient Exercise Portal QR"/>
+               <div class="qrText">
+                 <strong>Scan for Home Exercises</strong>
+                 Open on your phone for EN/नेपाली exercises &amp; live remaining sessions.
+               </div>
+             </div>`
+          : ''
+      }
     </div>
   </header>
 
@@ -402,6 +429,123 @@ export function printPhysioDischargeSummary(opts: {
       <div style="margin-bottom:20px;"></div>
       <div><strong>${esc(plan.therapistName)}</strong> · Authorized Physiotherapist Signature</div>
     </div>
+  </div>
+</body>
+</html>`;
+
+  printHtmlViaIframe(html);
+}
+
+/**
+ * 1-Click Printable Nepal Physiotherapy Citizen Charter (नागरिक वडा-पत्र) Wall Poster.
+ * Renders an official A4 Landscape poster dynamically populated from the clinic's live P1–P6 catalog.
+ */
+export function printCitizenCharterPoster(opts: {
+  clinicName: string;
+  clinicAddress: string;
+  clinicPhone: string;
+  clinicPan?: string;
+  clinicReg?: string;
+  catalog: PhysioModality[];
+}) {
+  const { clinicName, clinicAddress, clinicPhone, clinicPan, clinicReg, catalog } = opts;
+  const active = catalog.filter((m) => m.active !== false);
+  const tieredOrLeft = active.filter((m) => m.hasTiers || m.priceP2 != null || ['WAX', 'MS-FACE', 'PHYSIO', 'EXERCISE', 'STRETCHING', 'MOBILIZATION', 'MANUAL'].includes(m.code));
+  const rightSingles = active.filter((m) => !tieredOrLeft.some((x) => x.id === m.id));
+
+  const fmtRate = (v: number | null | undefined) => (v != null && v > 0 ? String(Math.round(v)) : '');
+
+  const rowCount = Math.max(tieredOrLeft.length, rightSingles.length, 4);
+  const policyRows = [
+    ['१.', 'सोधपुछ, नाम दर्ता, बिलिङ', 'OPD Charge 600'],
+    ['२.', 'बहिरङ सेवा, जाँच परामर्श', 'नेपाल सरकारले तोके बमोजिम'],
+    ['३.', 'उपचार तथा थेरापी सेवा', 'रेट लिस्ट अनुसार'],
+    ['४.', 'जेष्ठ नागरिकलाई उपचारमा १५% छुटको व्यवस्था छ र साथै असहाय र असक्तलाई निशुल्क उपचार गरिन्छ ।', '१५% छुट / निशुल्क'],
+  ];
+
+  const tableRows = Array.from({ length: rowCount }, (_, i) => {
+    const pol = policyRows[i];
+    const leftM = tieredOrLeft[i];
+    const rightM = rightSingles[i];
+    return `<tr>
+      <td class="c">${pol ? esc(pol[0]) : ''}</td>
+      <td class="pol">${pol ? esc(pol[1]) : ''}</td>
+      <td class="c">${pol ? esc(pol[2]) : ''}</td>
+      <td class="mname">${leftM ? esc(leftM.code.replace(/-/g, '/')) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP1) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP2) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP3) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP4) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP5) : ''}</td>
+      <td class="num">${leftM ? fmtRate(leftM.priceP6) : ''}</td>
+      <td class="mname">${rightM ? esc(rightM.code.replace(/-/g, ' ')) : ''}</td>
+      <td class="num">${rightM ? fmtRate(rightM.priceP1) : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<title>नागरिक वडा-पत्र (Citizen Charter) — ${esc(clinicName)}</title>
+<style>
+  @page { size: A4 landscape; margin: 8mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Roboto, 'Noto Sans Devanagari', sans-serif; color: #0f172a; margin: 0; font-size: 10px; }
+  .frame { border: 2px solid #1e3a8a; border-radius: 8px; padding: 10px 14px; }
+  .topmeta { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+  .titleWrap { text-align: center; margin-bottom: 8px; }
+  .titleWrap h1 { margin: 0; font-size: 24px; font-weight: 800; color: #1e3a8a; letter-spacing: 0.02em; }
+  .titleWrap .addr { font-size: 13px; font-weight: 700; color: #1e293b; margin-top: 2px; }
+  .banner { display: inline-block; margin-top: 6px; background: #dc2626; color: #ffffff; font-size: 16px; font-weight: 800; padding: 4px 28px; border-radius: 6px; letter-spacing: 0.04em; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { border: 1px solid #0f172a; padding: 3.5px 5px; vertical-align: middle; }
+  th { background: #f1f5f9; font-size: 10px; font-weight: 800; text-align: center; color: #0f172a; }
+  td.c { text-align: center; font-weight: 600; }
+  td.pol { font-size: 9.5px; max-width: 175px; }
+  td.mname { font-weight: 700; font-size: 9.5px; white-space: nowrap; }
+  td.num { text-align: center; font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 10.5px; min-width: 34px; }
+  .note { margin-top: 10px; text-align: center; color: #dc2626; font-size: 13px; font-weight: 800; }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="topmeta">
+      <div>
+        ${clinicPan ? `<div>पान नं. (PAN): ${esc(clinicPan)}</div>` : ''}
+        ${clinicReg ? `<div>दर्ता नं. (Reg): ${esc(clinicReg)}</div>` : ''}
+      </div>
+      <div style="text-align:right">
+        ${clinicPhone ? `<div>फोन नं.: ${esc(clinicPhone)}</div>` : ''}
+      </div>
+    </div>
+
+    <div class="titleWrap">
+      <h1>${esc(clinicName)}</h1>
+      ${clinicAddress ? `<div class="addr">${esc(clinicAddress)}</div>` : ''}
+      <div class="banner">नागरिक वडा-पत्र (Citizen Charter)</div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:28px;">क्र.सं.</th>
+          <th>सेवा (Services)</th>
+          <th>सेवा शुल्क</th>
+          <th>TREATMENT NAME</th>
+          <th>P1</th>
+          <th>P2</th>
+          <th>P3</th>
+          <th>P4</th>
+          <th>P5</th>
+          <th>P6</th>
+          <th>SPECIAL / SINGLE</th>
+          <th>NPR</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows}</tbody>
+    </table>
+
+    <div class="note">नोट: कार्यालय समय बिहान ७ बजे देखि बेलुकी ७ बजे सम्म, शनिबार पनि हाम्रो सेवा खुल्ला हुन्छ ।</div>
   </div>
 </body>
 </html>`;

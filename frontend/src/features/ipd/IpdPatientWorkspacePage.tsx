@@ -5,6 +5,11 @@ import { Activity, CreditCard, FileText, Pill } from 'lucide-react';
 import { isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
+import { physioApi } from '@/features/physiotherapy/api';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ApiError } from '@/types/api';
@@ -75,7 +80,14 @@ export function IpdPatientWorkspacePage() {
   const t = useT();
   const toast = useToast();
   const { user } = useAuth();
+  const { hasPhysio } = useModuleAccess();
   const currentUserName = user?.fullName || user?.username || t('Staff');
+
+  const [isPhysioRefOpen, setIsPhysioRefOpen] = useState(false);
+  const [physioRefRegion, setPhysioRefRegion] = useState('');
+  const [physioRefNote, setPhysioRefNote] = useState('');
+  const [physioRefFee, setPhysioRefFee] = useState('0');
+  const [sendingPhysioRef, setSendingPhysioRef] = useState(false);
 
   const initialTabParam = searchParams.get('tab')?.toUpperCase() as WorkspaceTab | undefined;
   const initialTab: WorkspaceTab =
@@ -746,6 +758,16 @@ export function IpdPatientWorkspacePage() {
         onOrderLab={(patientId) => navigate(`/app/orders/new?patientId=${patientId}&chargeToIpd=1`)}
         onOrderImaging={(patientId) => navigate(`/app/radiology?patientId=${patientId}&chargeToIpd=1`)}
         onOrderMeds={(patientId) => navigate(`/app/pharmacy/pos?patientId=${patientId}&chargeToIpd=1`)}
+        onOrderPhysio={
+          hasPhysio && admission.status === 'ADMITTED'
+            ? () => {
+                setPhysioRefRegion(admission.admittingDiagnosis || '');
+                setPhysioRefNote(`Bedside physiotherapy for ${admission.wardName} · Bed ${admission.bedNumber}`);
+                setPhysioRefFee('0');
+                setIsPhysioRefOpen(true);
+              }
+            : undefined
+        }
         onRecordVitals={() => setIsVitalsModalOpen(true)}
         onAddSoap={() => setIsSoapModalOpen(true)}
         onScheduleMar={() => setIsMarModalOpen(true)}
@@ -1040,6 +1062,74 @@ export function IpdPatientWorkspacePage() {
           onClose={() => setIsDischargePrintOpen(false)}
         />
       )}
+
+      {/* BEDSIDE PHYSIOTHERAPY REFERRAL MODAL */}
+      <Modal
+        open={isPhysioRefOpen}
+        onClose={() => !sendingPhysioRef && setIsPhysioRefOpen(false)}
+        title={`Refer to Bedside Physiotherapy · ${admission.patientName}`}
+        description={`${admission.wardName} · Bed ${admission.bedNumber} · Admission ${admission.admissionNumber}`}
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button variant="secondary" onClick={() => setIsPhysioRefOpen(false)} disabled={sendingPhysioRef}>
+              Cancel
+            </Button>
+            <Button
+              disabled={sendingPhysioRef}
+              onClick={async () => {
+                setSendingPhysioRef(true);
+                try {
+                  const created = await physioApi.createVisit({
+                    patientId: admission.patientId ?? undefined,
+                    doctorName: admission.attendingDoctorName || currentUserName,
+                    visitType: 'IPD_BEDSIDE',
+                    bodyRegion: physioRefRegion.trim() || undefined,
+                    chiefComplaint: `IPD Bedside (${admission.wardName} · Bed ${admission.bedNumber}): ${physioRefNote.trim() || admission.admittingDiagnosis || 'Bedside rehabilitation'}`,
+                    consultationFee: Math.max(0, Number(physioRefFee) || 0),
+                  });
+                  toast.success(`Bedside physiotherapy referral ${created.visitNumber} sent to Physio Queue`);
+                  setIsPhysioRefOpen(false);
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to create bedside physio referral');
+                } finally {
+                  setSendingPhysioRef(false);
+                }
+              }}
+            >
+              {sendingPhysioRef ? 'Sending...' : 'Send to Physio Queue'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Target Region / Rehab Focus</label>
+            <Input
+              value={physioRefRegion}
+              onChange={(e) => setPhysioRefRegion(e.target.value)}
+              placeholder="e.g. Chest Physiotherapy, Post-Op Knee ROM, Stroke Hemiparesis"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Clinical Indication &amp; Precautions</label>
+            <Input
+              value={physioRefNote}
+              onChange={(e) => setPhysioRefNote(e.target.value)}
+              placeholder="e.g. Post-TKR Day 2 mobilization, weight-bearing as tolerated"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Bedside Consult Fee (NPR — 0 if billed via IPD Folio)</label>
+            <Input
+              type="number"
+              className="font-mono"
+              value={physioRefFee}
+              onChange={(e) => setPhysioRefFee(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

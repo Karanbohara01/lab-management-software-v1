@@ -10,9 +10,13 @@ import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalInvoiceLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalLinkResponse;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalPhysioExerciseLine;
+import np.com.lims.patient.dto.PatientPortalDtos.PortalPhysioPlanLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalReportLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalSummary;
 import np.com.lims.patient.entity.Patient;
+import np.com.lims.physiotherapy.repository.PhysioTreatmentPlanRepository;
+import np.com.lims.physiotherapy.repository.PhysioVisitRepository;
 import np.com.lims.report.ReportRepository;
 import np.com.lims.report.dto.ReportDtos;
 import np.com.lims.report.entity.Report;
@@ -58,6 +62,8 @@ public class PatientPortalService {
     private final PatientRepository patientRepository;
     private final ReportRepository reportRepository;
     private final InvoiceRepository invoiceRepository;
+    private final PhysioTreatmentPlanRepository physioPlanRepository;
+    private final PhysioVisitRepository physioVisitRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final ReportSignatoryRepository signatoryRepository;
     private final AuditService auditService;
@@ -69,12 +75,17 @@ public class PatientPortalService {
             EnumSet.of(ReportStatus.RELEASED, ReportStatus.DELIVERED);
 
     public PatientPortalService(PatientRepository patientRepository, ReportRepository reportRepository,
-                                InvoiceRepository invoiceRepository, LaboratoryProfileService laboratoryProfileService,
+                                InvoiceRepository invoiceRepository,
+                                PhysioTreatmentPlanRepository physioPlanRepository,
+                                PhysioVisitRepository physioVisitRepository,
+                                LaboratoryProfileService laboratoryProfileService,
                                 ReportSignatoryRepository signatoryRepository, AuditService auditService,
                                 AppClock clock, @Value("${lims.app.public-url}") String publicUrl) {
         this.patientRepository = patientRepository;
         this.reportRepository = reportRepository;
         this.invoiceRepository = invoiceRepository;
+        this.physioPlanRepository = physioPlanRepository;
+        this.physioVisitRepository = physioVisitRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.signatoryRepository = signatoryRepository;
         this.auditService = auditService;
@@ -129,13 +140,40 @@ public class PatientPortalService {
     @Transactional(readOnly = true)
     public PortalSummary summary(String token) {
         Patient patient = resolve(token);
+        Long orgId = patient.getOrganizationId();
+        LaboratoryProfile prof = null;
+        try {
+            prof = laboratoryProfile(patient);
+        } catch (Exception ignored) {}
         List<PortalReportLine> reports = reportRepository
                 .findByPatientIdAndStatusInOrderByGeneratedAtDesc(patient.getId(), VISIBLE_REPORT_STATUSES)
                 .stream().map(PortalReportLine::from).toList();
         List<PortalInvoiceLine> invoices = invoiceRepository
                 .findByPatientIdAndStatusNotOrderByCreatedAtDesc(patient.getId(), InvoiceStatus.DRAFT)
                 .stream().map(PortalInvoiceLine::from).toList();
-        return new PortalSummary(patient.getFullName(), patient.getMrn(), reports, invoices);
+        List<PortalPhysioPlanLine> physioPlans = physioPlanRepository
+                .findByPatientIdOrderByStartDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(p -> orgId.equals(p.getOrganizationId()) && !"DISCONTINUED".equalsIgnoreCase(p.getStatus()))
+                .map(PortalPhysioPlanLine::from)
+                .toList();
+        List<PortalPhysioExerciseLine> physioExercises = physioVisitRepository
+                .findByPatientIdOrderByVisitDateDescIdDesc(patient.getId())
+                .stream()
+                .filter(v -> orgId.equals(v.getOrganizationId()) && !"CANCELLED".equalsIgnoreCase(v.getStatus())
+                        && ((v.getHomeExercisePlan() != null && !v.getHomeExercisePlan().isBlank())
+                        || (v.getDiagnosis() != null && !v.getDiagnosis().isBlank())))
+                .map(PortalPhysioExerciseLine::from)
+                .toList();
+        return new PortalSummary(
+                patient.getFullName(),
+                patient.getMrn(),
+                prof != null ? prof.getName() : null,
+                prof != null ? prof.getPhone() : null,
+                reports,
+                invoices,
+                physioPlans,
+                physioExercises);
     }
 
     @Transactional(readOnly = true)

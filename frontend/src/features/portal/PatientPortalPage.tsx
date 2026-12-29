@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { FileText, Receipt } from 'lucide-react';
+import { Activity, CheckCircle2, ClipboardList, FileText, Phone, Receipt } from 'lucide-react';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -57,10 +57,17 @@ export function PatientPortalPage() {
             <BrandMark className="h-14" />
           </Link>
           <div>
-            <h1 className="text-heading-3 text-foreground">{t('Your lab records')}</h1>
+            <h1 className="text-heading-3 text-foreground">
+              {data?.clinicName || t('Your clinical & care records')}
+            </h1>
             {data && (
               <p className="mt-1 text-caption text-muted">
                 {data.patientName} · <span className="font-mono">{data.patientMrn}</span>
+                {data.clinicPhone && (
+                  <span className="ml-2 inline-flex items-center gap-1">
+                    · <Phone className="h-3 w-3" /> {data.clinicPhone}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -72,6 +79,123 @@ export function PatientPortalPage() {
           <ErrorState message={error} />
         ) : !data ? null : (
           <div className="space-y-4">
+            {/* Physiotherapy Home Exercises & Attendance Tracker (QR Companion View) */}
+            {((data.physioPlans && data.physioPlans.length > 0) ||
+              (data.physioExercises && data.physioExercises.length > 0)) && (
+              <>
+                {data.physioPlans && data.physioPlans.length > 0 && (
+                  <Card>
+                    <CardBody className="space-y-4">
+                      <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                        <Activity className="h-4 w-4 text-emerald-500" aria-hidden />
+                        Physiotherapy Attendance &amp; Rehab Progress
+                      </h2>
+                      {data.physioPlans.map((p) => {
+                        const total = Math.max(1, p.plannedSessions);
+                        const done = Math.min(total, p.completedSessions);
+                        const remaining = Math.max(0, total - done);
+                        const pct = Math.round((done / total) * 100);
+                        const stamps = Math.min(20, Math.max(5, total));
+                        return (
+                          <div key={p.id} className="rounded-xl border border-border bg-surface-muted/30 p-3.5 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="text-sm font-bold text-foreground">{p.diagnosis}</div>
+                                <div className="text-xs text-muted">
+                                  {p.bodyRegion ? `${p.bodyRegion} · ` : ''}Physiotherapist: {p.therapistName}
+                                </div>
+                              </div>
+                              <Badge tone={p.status === 'COMPLETED' ? 'success' : 'info'}>
+                                {remaining === 0 ? 'Plan Completed' : `${remaining} sessions left`}
+                              </Badge>
+                            </div>
+
+                            {p.recommendedModalities && (
+                              <div className="text-xs text-muted">
+                                <strong className="text-foreground">Protocol:</strong> {p.recommendedModalities}
+                              </div>
+                            )}
+
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-medium text-foreground">
+                                  {done} of {total} sessions completed ({pct}%)
+                                </span>
+                                {p.baselineVasPain != null && (
+                                  <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                                    Pain VAS: {p.baselineVasPain} → {p.latestVasPain ?? p.baselineVasPain}/10
+                                  </span>
+                                )}
+                              </div>
+                              <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+
+                            {/* Visual Attendance Stamp Grid */}
+                            <div className="grid grid-cols-5 gap-1.5 pt-1">
+                              {Array.from({ length: stamps }, (_, idx) => {
+                                const day = idx + 1;
+                                const completed = day <= done;
+                                return (
+                                  <div
+                                    key={day}
+                                    className={`rounded-lg border px-2 py-1.5 text-center text-[11px] font-semibold ${
+                                      completed
+                                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                        : 'border-dashed border-border bg-surface text-muted'
+                                    }`}
+                                  >
+                                    <div>Day {day}</div>
+                                    <div className="mt-0.5 text-[10px]">
+                                      {completed ? (
+                                        <span className="inline-flex items-center gap-0.5">
+                                          <CheckCircle2 className="h-3 w-3" /> Done
+                                        </span>
+                                      ) : (
+                                        'Pending'
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </CardBody>
+                  </Card>
+                )}
+
+                {data.physioExercises && data.physioExercises.some((e) => e.homeExercisePlan) && (
+                  <Card>
+                    <CardBody className="space-y-3">
+                      <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                        <ClipboardList className="h-4 w-4 text-primary" aria-hidden />
+                        Home Exercises (घरमा गर्ने व्यायाम)
+                      </h2>
+                      {data.physioExercises
+                        .filter((e) => e.homeExercisePlan)
+                        .slice(0, 3)
+                        .map((ex) => (
+                          <div key={ex.id} className="rounded-xl border border-border bg-surface-muted/30 p-3.5 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-foreground">
+                                {ex.diagnosis || ex.bodyRegion || 'Physiotherapy Home Regimen'}
+                              </span>
+                              <span className="font-mono text-muted">{ex.visitDate} · {ex.doctorName}</span>
+                            </div>
+                            <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                              {ex.homeExercisePlan}
+                            </div>
+                          </div>
+                        ))}
+                    </CardBody>
+                  </Card>
+                )}
+              </>
+            )}
+
             <Card>
               <CardBody>
                 <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">

@@ -36,6 +36,7 @@ export interface AdmissionHeaderProps {
   onOrderLab: (patientId: number) => void;
   onOrderImaging: (patientId: number) => void;
   onOrderMeds: (patientId: number) => void;
+  onOrderPhysio?: () => void;
   onRecordVitals?: () => void;
   onAddSoap?: () => void;
   onScheduleMar?: () => void;
@@ -62,6 +63,7 @@ export function AdmissionHeader({
   onOrderLab,
   onOrderImaging,
   onOrderMeds,
+  onOrderPhysio,
   onRecordVitals,
   onAddSoap,
   onScheduleMar,
@@ -276,6 +278,19 @@ export function AdmissionHeader({
                     <Pill className="h-3.5 w-3.5 text-muted-foreground" />
                     {t('Dispense Pharmacy Meds')}
                   </button>
+                  {onOrderPhysio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onOrderPhysio();
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 hover:bg-surface-muted text-teal-600 dark:text-teal-400 font-medium cursor-pointer"
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      {t('Refer to Bedside Physiotherapy')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
