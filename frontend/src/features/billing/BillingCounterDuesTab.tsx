@@ -1052,353 +1052,427 @@ export function BillingCounterDuesTab({
         </div>
       )}
 
-      {/* Multi-Order Split Payment Collection Modal */}
+      {/* Multi-Order Split Payment Collection Modal (Wide 2-Column Checkout) */}
       <Modal
         open={Boolean(settlingItems)}
         onClose={() => !saving && setSettlingItems(null)}
-        title={`Collect & Issue IRD Bill · ${settlingPatientLabel}`}
-        size="md"
+        title="Collect Payment & Issue IRD Bill"
+        description={settlingPatientLabel}
+        size="xl"
+        flush
+        footer={
+          settlingItems ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4 text-xs text-muted">
+                <span>
+                  Collecting:{' '}
+                  <strong className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                    {formatMoney(totalTendered)}
+                  </strong>
+                </span>
+                <span className="text-border">·</span>
+                <span>
+                  Remaining:{' '}
+                  <strong
+                    className={`font-mono text-sm font-semibold tabular-nums ${
+                      remaining > 0 ? 'text-warning' : 'text-success'
+                    }`}
+                  >
+                    {formatMoney(remaining)}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Button variant="secondary" onClick={() => setSettlingItems(null)} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button onClick={handleConfirmSettle} disabled={saving} className="gap-1.5 px-5">
+                  <CreditCard className="h-4 w-4" />
+                  {saving ? 'Issuing & Settling...' : `Collect ${formatMoney(totalTendered)}`}
+                </Button>
+              </div>
+            </div>
+          ) : undefined
+        }
       >
         {settlingItems && (
-          <div className="space-y-4">
-            {/* Selected Orders Summary */}
-            <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface-muted/40 text-xs">
-              {settlingItems.map((it) => (
-                <div key={itemKey(it)} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${kindPillClasses(it)}`}
-                      >
-                        {kindBadgeLabel(it)}
-                      </span>
-                      <span className="font-mono font-medium text-foreground">{it.refNumber}</span>
-                    </div>
-                    <div className="mt-0.5 truncate text-muted">{it.description}</div>
-                  </div>
-                  <span className="shrink-0 font-mono font-semibold text-foreground tabular-nums">
-                    {formatMoney(it.balanceDue)}
-                  </span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-border/60">
+            {/* LEFT COLUMN: Bill Items, Counter Discount & Reference Details */}
+            <div className="lg:col-span-7 p-6 space-y-6">
+              {/* Itemized Orders List */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    Billable Orders ({settlingItems.length})
+                  </h3>
+                  <span className="text-[11px] font-medium text-muted">Amount</span>
                 </div>
-              ))}
-            </div>
+                <div className="max-h-52 divide-y divide-border/50 overflow-y-auto border-y border-border/60">
+                  {settlingItems.map((it) => (
+                    <div key={itemKey(it)} className="flex items-center justify-between gap-4 py-3 text-xs">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${kindPillClasses(it)}`}
+                          >
+                            {kindBadgeLabel(it)}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-foreground">{it.refNumber}</span>
+                          {it.doctorName && (
+                            <span className="text-[11px] text-muted">· {it.doctorName}</span>
+                          )}
+                        </div>
+                        <div className="truncate text-[13px] text-muted-foreground">{it.description}</div>
+                      </div>
+                      <span className="shrink-0 font-mono text-sm font-semibold text-foreground tabular-nums">
+                        {formatMoney(it.balanceDue)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
-            {/* Counter Discount Section (F6) */}
-            {modalDiscountEligibleTotal > 0 ? (
-              <div className="space-y-2 rounded-lg border border-border bg-surface-muted/40 p-3">
+              {/* Counter Discount */}
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     <Percent className="h-3.5 w-3.5 text-primary" />
                     Counter Discount
-                    <kbd className="rounded border border-border bg-surface px-1 font-mono text-[10px]">F6</kbd>
                   </span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {[
-                      { label: 'No Disc', type: 'NONE' as DiscountType, val: '', reason: '' },
-                      { label: '5%', type: 'PERCENT' as DiscountType, val: '5', reason: '' },
-                      { label: '10%', type: 'PERCENT' as DiscountType, val: '10', reason: 'Senior Citizen / Courtesy' },
-                      { label: '15%', type: 'PERCENT' as DiscountType, val: '15', reason: 'Courtesy Discount' },
-                      { label: '20%', type: 'PERCENT' as DiscountType, val: '20', reason: 'Staff / Family' },
-                    ].map((preset) => {
-                      const active =
-                        discountType === preset.type &&
-                        (preset.type === 'NONE' || discountValue === preset.val);
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            setDiscountType(preset.type);
-                            setDiscountValue(preset.val);
-                            if (preset.reason && !discountReason) setDiscountReason(preset.reason);
-                            if (preset.type === 'NONE') setDiscountReason('');
+                  {modalDiscountEligibleTotal > 0 && (
+                    <div className="inline-flex items-center rounded-lg border border-border/70 bg-surface-muted/40 p-0.5">
+                      {[
+                        { label: 'None', type: 'NONE' as DiscountType, val: '', reason: '' },
+                        { label: '5%', type: 'PERCENT' as DiscountType, val: '5', reason: '' },
+                        { label: '10%', type: 'PERCENT' as DiscountType, val: '10', reason: 'Senior Citizen / Courtesy' },
+                        { label: '15%', type: 'PERCENT' as DiscountType, val: '15', reason: 'Courtesy Discount' },
+                        { label: '20%', type: 'PERCENT' as DiscountType, val: '20', reason: 'Staff / Family' },
+                      ].map((preset) => {
+                        const active =
+                          discountType === preset.type &&
+                          (preset.type === 'NONE' || discountValue === preset.val);
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setDiscountType(preset.type);
+                              setDiscountValue(preset.val);
+                              if (preset.reason && !discountReason) setDiscountReason(preset.reason);
+                              if (preset.type === 'NONE') setDiscountReason('');
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                              active
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {modalDiscountEligibleTotal > 0 ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-12 gap-2.5">
+                      <div className="col-span-4">
+                        <Select
+                          size="sm"
+                          value={discountType}
+                          onChange={(e) => {
+                            const next = e.target.value as DiscountType;
+                            setDiscountType(next);
+                            if (next === 'NONE') {
+                              setDiscountValue('');
+                              setDiscountReason('');
+                            }
                           }}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
-                            active
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'border-border bg-surface text-foreground hover:border-primary/40'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
+                          options={[
+                            { value: 'NONE', label: 'No Discount' },
+                            { value: 'PERCENT', label: 'Percent (%)' },
+                            { value: 'AMOUNT', label: 'Flat (NPR)' },
+                          ]}
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <Input
+                          ref={discountInputRef}
+                          type="number"
+                          min="0"
+                          max={discountType === 'PERCENT' ? 100 : modalDiscountEligibleTotal}
+                          step="0.01"
+                          disabled={discountType === 'NONE'}
+                          className="h-9 font-mono text-xs tabular-nums"
+                          placeholder={discountType === 'PERCENT' ? '0 %' : '0.00'}
+                          value={discountValue}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                        />
+                      </div>
+                      <div className="col-span-5">
+                        <Input
+                          disabled={discountType === 'NONE'}
+                          className="h-9 text-xs"
+                          placeholder="Reason (Senior, Staff, Doctor...)"
+                          value={discountReason}
+                          onChange={(e) => setDiscountReason(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    {hasIssuedInvoiceSelected && (
+                      <p className="text-[11px] text-muted">
+                        Discount applies to unbilled doctor orders ({formatMoney(modalDiscountEligibleTotal)}). Issued IRD invoices cannot be discounted post-issuance.
+                      </p>
+                    )}
                   </div>
-                </div>
-
-                <div className="grid grid-cols-12 gap-2">
-                  <div className="col-span-4">
-                    <Select
-                      size="sm"
-                      value={discountType}
-                      onChange={(e) => {
-                        const next = e.target.value as DiscountType;
-                        setDiscountType(next);
-                        if (next === 'NONE') {
-                          setDiscountValue('');
-                          setDiscountReason('');
-                        }
-                      }}
-                      options={[
-                        { value: 'NONE', label: 'No Discount' },
-                        { value: 'PERCENT', label: 'Percent (%)' },
-                        { value: 'AMOUNT', label: 'Flat (NPR)' },
-                      ]}
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <Input
-                      ref={discountInputRef}
-                      type="number"
-                      min="0"
-                      max={discountType === 'PERCENT' ? 100 : modalDiscountEligibleTotal}
-                      step="0.01"
-                      disabled={discountType === 'NONE'}
-                      className="h-8 bg-surface font-mono text-xs tabular-nums"
-                      placeholder={discountType === 'PERCENT' ? '0 %' : '0.00'}
-                      value={discountValue}
-                      onChange={(e) => setDiscountValue(e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-5">
-                    <Input
-                      disabled={discountType === 'NONE'}
-                      className="h-8 bg-surface text-xs"
-                      placeholder="Reason (Senior, Staff, Doctor...)"
-                      value={discountReason}
-                      onChange={(e) => setDiscountReason(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {hasIssuedInvoiceSelected && (
-                  <p className="text-[10px] text-muted">
-                    Note: Counter discount applies to unbilled doctor orders ({formatMoney(modalDiscountEligibleTotal)}). Already-issued IRD invoices cannot be discounted after issuance.
+                ) : (
+                  <p className="text-xs text-muted">
+                    This IRD tax invoice is already issued — use Credit Note / Refund for post-issue adjustments.
                   </p>
                 )}
               </div>
-            ) : (
-              <p className="rounded-lg border border-border bg-surface-muted/40 px-3 py-2 text-[11px] text-muted">
-                This IRD tax invoice is already issued — per IRD rules, discounts can only be applied before issuance (use Credit Note / Refund for post-issue adjustments).
-              </p>
-            )}
 
-            {/* Totals Breakdown */}
-            <div className="space-y-1 rounded-lg border border-border bg-surface-muted px-3.5 py-2.5 text-xs">
-              {computedDiscount > 0 && (
-                <>
-                  <div className="flex justify-between text-muted">
-                    <span>Gross Total</span>
-                    <span className="font-mono tabular-nums">{formatMoney(modalGrossTotal)}</span>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <span>
-                      Counter Discount{' '}
-                      {discountType === 'PERCENT' && discountValue ? `(${discountValue}%)` : ''}
-                      {discountReason ? ` · ${discountReason}` : ''}
-                    </span>
-                    <span className="font-mono tabular-nums">-{formatMoney(computedDiscount)}</span>
-                  </div>
-                </>
-              )}
-              <div className="flex items-center justify-between pt-0.5 text-sm">
-                <span className="font-semibold text-foreground">Net Payable</span>
-                <span className="font-mono text-lg font-bold text-danger tabular-nums">
-                  {formatMoney(modalDueTotal)}
-                </span>
+              {/* Optional Invoice Metadata */}
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-medium text-muted">Buyer PAN (optional)</label>
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="9-digit PAN number"
+                    value={buyerPan}
+                    onChange={(e) => setBuyerPan(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-medium text-muted">Counter Note (optional)</label>
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="Internal billing remark"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* 1-Click Quick Payment Mode Bar */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Payment Mode (Press 1–4 or F8 to Split)
-                </span>
-                <Button variant="ghost" size="sm" onClick={addSplitRow} className="h-7 gap-1 text-xs">
-                  <Plus className="h-3.5 w-3.5" />
-                  Split Payment
-                  <kbd className="rounded border border-border bg-surface-muted px-1 font-mono text-[10px]">F8</kbd>
-                </Button>
-              </div>
-
-              {tenders.length === 1 && (
-                <div className="grid grid-cols-4 gap-1.5">
-                  {QUICK_TENDER_MODES.map((m) => {
-                    const active = tenders[0]?.method === m.value;
-                    return (
-                      <button
-                        key={m.value}
-                        type="button"
-                        onClick={() =>
-                          setTenders([{ amount: modalDueTotal, method: m.value, reference: '', note: '' }])
-                        }
-                        className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition cursor-pointer ${
-                          active
-                            ? 'border-primary bg-primary/10 text-primary'
-                            : 'border-border bg-surface text-foreground hover:bg-surface-muted'
-                        }`}
-                      >
-                        {m.value === 'CASH' && <Banknote className="h-3.5 w-3.5" />}
-                        {m.value === 'DIGITAL_WALLET' && <QrCode className="h-3.5 w-3.5" />}
-                        {m.value === 'CARD' && <CreditCard className="h-3.5 w-3.5" />}
-                        <span>{m.label}</span>
-                        <kbd className="hidden rounded border border-border/80 bg-surface-muted px-1 font-mono text-[9px] text-muted sm:inline">
-                          {m.keyHint}
-                        </kbd>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {tenders.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-12 items-center gap-2">
-                  <div className="col-span-5">
-                    <Select
-                      size="sm"
-                      value={row.method}
-                      options={PAYMENT_METHODS}
-                      onChange={(e) =>
-                        setTenders((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, method: e.target.value as PaymentMethod } : r)),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="h-8 font-mono text-xs tabular-nums"
-                      value={row.amount}
-                      onChange={(e) => {
-                        setTenderAutoSync(false);
-                        setTenders((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r)),
-                        );
-                      }}
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <Input
-                      className="h-8 text-xs"
-                      placeholder="QR / Txn Ref"
-                      value={row.reference || ''}
-                      onChange={(e) =>
-                        setTenders((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, reference: e.target.value } : r)),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="col-span-1 text-right">
-                    {tenders.length > 1 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setTenders((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-danger" />
-                      </Button>
-                    )}
+            {/* RIGHT COLUMN: Summary Totals & Payment Collection */}
+            <div className="lg:col-span-5 bg-surface-muted/20 p-6 space-y-5 flex flex-col justify-between">
+              <div className="space-y-5">
+                {/* Clean Totals Summary */}
+                <div className="space-y-2 border-b border-border/60 pb-4">
+                  {computedDiscount > 0 && (
+                    <>
+                      <div className="flex justify-between text-xs text-muted">
+                        <span>Gross Total</span>
+                        <span className="font-mono tabular-nums">{formatMoney(modalGrossTotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs font-medium text-success">
+                        <span>
+                          Discount
+                          {discountType === 'PERCENT' && discountValue ? ` (${discountValue}%)` : ''}
+                        </span>
+                        <span className="font-mono tabular-nums">-{formatMoney(computedDiscount)}</span>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex items-baseline justify-between pt-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">Net Payable</span>
+                    <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                      {formatMoney(modalDueTotal)}
+                    </span>
                   </div>
                 </div>
-              ))}
 
-              {/* Cash Change Calculator with Quick NPR Chips */}
-              {cashTenderTotal > 0 && (
-                <div className="space-y-2 rounded-lg border border-border bg-surface-muted/50 p-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-muted">
-                      <Calculator className="h-3.5 w-3.5 text-primary" />
-                      <span>Cash Given (F7):</span>
+                {/* Payment Mode Selector */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      Payment Method
+                    </span>
+                    <button
+                      type="button"
+                      onClick={addSplitRow}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Split Payment
+                    </button>
+                  </div>
+
+                  {tenders.length === 1 ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        {QUICK_TENDER_MODES.map((m) => {
+                          const active = tenders[0]?.method === m.value;
+                          return (
+                            <button
+                              key={m.value}
+                              type="button"
+                              onClick={() =>
+                                setTenders([{ amount: modalDueTotal, method: m.value, reference: '', note: '' }])
+                              }
+                              className={`flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                                active
+                                  ? 'border-primary bg-primary/10 text-primary shadow-sm'
+                                  : 'border-border/70 bg-surface text-foreground hover:bg-surface-muted/60'
+                              }`}
+                            >
+                              {m.value === 'CASH' && <Banknote className="h-3.5 w-3.5 shrink-0" />}
+                              {m.value === 'DIGITAL_WALLET' && <QrCode className="h-3.5 w-3.5 shrink-0" />}
+                              {m.value === 'CARD' && <CreditCard className="h-3.5 w-3.5 shrink-0" />}
+                              <span>{m.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 pt-1">
+                        <div>
+                          <label className="mb-1.5 block text-[11px] font-medium text-muted">Amount Collected</label>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            className="h-9 font-mono text-sm font-semibold tabular-nums"
+                            value={tenders[0]?.amount ?? 0}
+                            onChange={(e) => {
+                              setTenderAutoSync(false);
+                              const val = parseFloat(e.target.value) || 0;
+                              setTenders((prev) =>
+                                prev.map((r, i) => (i === 0 ? { ...r, amount: val } : r)),
+                              );
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1.5 block text-[11px] font-medium text-muted">
+                            {tenders[0]?.method === 'CASH' ? 'Receipt Ref (optional)' : 'QR / Txn Reference'}
+                          </label>
+                          <Input
+                            className="h-9 text-xs"
+                            placeholder={tenders[0]?.method === 'CASH' ? 'Optional' : 'Fonepay / POS ref #'}
+                            value={tenders[0]?.reference || ''}
+                            onChange={(e) =>
+                              setTenders((prev) =>
+                                prev.map((r, i) => (i === 0 ? { ...r, reference: e.target.value } : r)),
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-2">
+                      {tenders.map((row, idx) => (
+                        <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                          <div className="col-span-5">
+                            <Select
+                              size="sm"
+                              value={row.method}
+                              options={PAYMENT_METHODS}
+                              onChange={(e) =>
+                                setTenders((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, method: e.target.value as PaymentMethod } : r,
+                                  ),
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="col-span-3">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              className="h-9 font-mono text-xs tabular-nums"
+                              value={row.amount}
+                              onChange={(e) => {
+                                setTenderAutoSync(false);
+                                setTenders((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r,
+                                  ),
+                                );
+                              }}
+                            />
+                          </div>
+                          <div className="col-span-3">
+                            <Input
+                              className="h-9 text-xs"
+                              placeholder="Txn Ref"
+                              value={row.reference || ''}
+                              onChange={(e) =>
+                                setTenders((prev) =>
+                                  prev.map((r, i) => (i === idx ? { ...r, reference: e.target.value } : r)),
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="col-span-1 text-right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setTenders((prev) => prev.filter((_, i) => i !== idx))}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-danger" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Cash Tender & Change Return (only when Cash is selected) */}
+                {cashTenderTotal > 0 && (
+                  <div className="space-y-2.5 border-t border-border/60 pt-4 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-1.5 font-medium text-muted">
+                        <Calculator className="h-3.5 w-3.5 text-primary" />
+                        Cash Received
+                      </label>
                       <Input
                         ref={cashGivenRef}
                         type="number"
                         min="0"
                         placeholder={String(cashTenderTotal)}
-                        className="h-7 w-28 px-2 font-mono text-xs"
+                        className="h-8 w-32 px-2.5 text-right font-mono text-xs tabular-nums"
                         value={cashGiven}
                         onChange={(e) => setCashGiven(e.target.value)}
                       />
                     </div>
-                    <div>
-                      Change Return:{' '}
-                      <strong className="font-mono text-sm font-bold text-success tabular-nums">
-                        {formatMoney(cashChange)}
-                      </strong>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: 'Exact', val: cashTenderTotal },
+                          { label: '500', val: 500 },
+                          { label: '1,000', val: 1000 },
+                          { label: '2,000', val: 2000 },
+                          { label: '5,000', val: 5000 },
+                        ]
+                          .filter((c) => c.label === 'Exact' || c.val >= cashTenderTotal)
+                          .map((chip) => (
+                            <button
+                              key={chip.label}
+                              type="button"
+                              onClick={() => setCashGiven(String(chip.val))}
+                              className="rounded-md border border-border/70 bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground cursor-pointer"
+                            >
+                              {chip.label}
+                            </button>
+                          ))}
+                      </div>
+                      <div className="text-right">
+                        <span className="text-muted">Change: </span>
+                        <strong className="font-mono text-sm font-bold text-success tabular-nums">
+                          {formatMoney(cashChange)}
+                        </strong>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {[
-                      { label: 'Exact', val: cashTenderTotal },
-                      { label: 'NPR 500', val: 500 },
-                      { label: 'NPR 1,000', val: 1000 },
-                      { label: 'NPR 2,000', val: 2000 },
-                      { label: 'NPR 5,000', val: 5000 },
-                    ]
-                      .filter((c) => c.label === 'Exact' || c.val >= cashTenderTotal)
-                      .map((chip) => (
-                        <button
-                          key={chip.label}
-                          type="button"
-                          onClick={() => setCashGiven(String(chip.val))}
-                          className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
-                        >
-                          {chip.label}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                className="h-8 text-xs"
-                placeholder="Buyer PAN (optional)"
-                value={buyerPan}
-                onChange={(e) => setBuyerPan(e.target.value)}
-              />
-              <Input
-                className="h-8 text-xs"
-                placeholder="Counter note (optional)"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center justify-between rounded-md border border-border bg-surface-muted/60 px-3 py-2 text-xs">
-              <span>
-                Collecting: <strong className="font-mono text-foreground">{formatMoney(totalTendered)}</strong>
-              </span>
-              <span>
-                Remaining:{' '}
-                <strong className={`font-mono ${remaining > 0 ? 'text-warning' : 'text-success'}`}>
-                  {formatMoney(remaining)}
-                </strong>
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="hidden text-[11px] text-muted sm:inline">
-                <kbd className="rounded border border-border bg-surface-muted px-1 py-0.5 font-mono text-[10px]">F9</kbd>{' '}
-                or{' '}
-                <kbd className="rounded border border-border bg-surface-muted px-1 py-0.5 font-mono text-[10px]">
-                  Ctrl+Enter
-                </kbd>{' '}
-                to confirm
-              </span>
-              <div className="flex items-center gap-2 ml-auto">
-                <Button variant="secondary" onClick={() => setSettlingItems(null)} disabled={saving}>
-                  Cancel (Esc)
-                </Button>
-                <Button onClick={handleConfirmSettle} disabled={saving} className="gap-1.5">
-                  <CreditCard className="h-4 w-4" />
-                  {saving ? 'Issuing & Settling...' : `Collect ${formatMoney(totalTendered)} (F9)`}
-                </Button>
+                )}
               </div>
             </div>
           </div>

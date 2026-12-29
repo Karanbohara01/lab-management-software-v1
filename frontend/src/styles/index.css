@@ -72,8 +72,8 @@
     --muted: 215 16% 64%;
     --muted-foreground: 215 18% 68%;
 
-    --border: 217 26% 20%;
-    --input: 217 26% 25%;
+    --border: 218 22% 17.5%;
+    --input: 218 22% 23%;
     /* Same brand navy as :root, lightened for legibility against a near-black surface — same hue
        and saturation, same +15pt lightness boost the rest of this dark palette uses elsewhere. */
     --ring: 208 86% 52%;
@@ -226,11 +226,11 @@
 
 @layer components {
   .card {
-    @apply rounded-lg border border-border bg-surface shadow-card transition-shadow duration-200;
+    @apply rounded-xl border border-border/80 bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors duration-150 dark:border-border/75 dark:shadow-none;
   }
 
   .card-interactive {
-    @apply card hover:border-primary/35 hover:shadow-card-hover;
+    @apply card hover:border-primary/40 hover:shadow-card-hover dark:hover:border-primary/45;
   }
 
   /* ---------------------------------------------------------------------------

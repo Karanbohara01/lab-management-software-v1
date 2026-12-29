@@ -91,7 +91,7 @@ export function ModalSection({
   return (
     <section
       className={cn(
-        'rounded-xl border border-border/70 bg-surface p-4 space-y-3.5',
+        'rounded-xl border border-border/55 bg-surface-muted/20 p-4 space-y-3.5 dark:bg-surface-muted/15',
         className,
       )}
     >
@@ -244,7 +244,9 @@ export function Modal({
 
     document.addEventListener('keydown', onKey);
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    (dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? focusable()[0] ?? dialog)?.focus();
+    // Focus an explicit [data-autofocus] field if present; otherwise focus the dialog container
+    // itself so opening a modal never puts a distracting focus ring on the top-right X button.
+    (dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog)?.focus();
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
@@ -262,7 +264,7 @@ export function Modal({
           initial={skipMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.14 }}
-          className="absolute inset-0 bg-slate-950/50 backdrop-blur-[3px] dark:bg-black/65"
+          className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm dark:bg-black/70"
           onClick={requestClose}
           aria-hidden
         />
@@ -277,9 +279,9 @@ export function Modal({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            'relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/80 bg-surface',
-            'shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28),0_4px_16px_-4px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.04] dark:ring-white/[0.08]',
-            'sm:max-h-[min(88dvh,880px)] sm:rounded-xl',
+            'relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/70 bg-surface outline-none focus:outline-none',
+            'shadow-[0_24px_64px_-12px_rgba(15,23,42,0.32),0_4px_18px_-4px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.04] dark:border-white/[0.08] dark:ring-white/[0.04]',
+            'sm:max-h-[min(90dvh,880px)] sm:rounded-2xl',
             SIZES[size],
             className,
           )}
