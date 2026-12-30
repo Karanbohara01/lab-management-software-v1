@@ -1,9 +1,14 @@
 import QRCode from 'qrcode';
+import { settingsApi, type Branding } from '@/features/settings/api';
 
 export interface SpecialtyQrCareCardInput {
   specialty: 'DENTAL' | 'DERMATOLOGY';
   clinicName?: string | null;
+  clinicLogoDataUri?: string | null;
+  clinicAddress?: string | null;
   clinicPhone?: string | null;
+  clinicEmail?: string | null;
+  branchName?: string | null;
   patientName: string;
   patientMrn?: string | null;
   patientAgeGender?: string | null;
@@ -67,11 +72,14 @@ function buildDermEmblemSvg(primary: string, bright: string): string {
 
 export async function printSpecialtyQrCareCard(input: SpecialtyQrCareCardInput): Promise<void> {
   const fullUrl = normalizePortalUrl(input.portalUrl);
-  const qrDataUrl = await QRCode.toDataURL(fullUrl, {
-    width: 300,
-    margin: 1,
-    color: { dark: '#0b1b2b', light: '#ffffff' },
-  });
+  const [qrDataUrl, branding] = await Promise.all([
+    QRCode.toDataURL(fullUrl, {
+      width: 300,
+      margin: 1,
+      color: { dark: '#0b1b2b', light: '#ffffff' },
+    }),
+    settingsApi.getBranding().catch((): Branding | null => null),
+  ]);
 
   const isDental = input.specialty === 'DENTAL';
   const theme = isDental
@@ -138,7 +146,23 @@ export async function printSpecialtyQrCareCard(input: SpecialtyQrCareCardInput):
         },
       ];
 
-  const clinicDisplay = (input.clinicName || (isDental ? 'Dental & Oral Surgery Clinic' : 'Dermatology & Aesthetics Clinic')).trim();
+  const clinicDisplay = (
+    branding?.name ||
+    input.clinicName ||
+    (isDental ? 'Dental & Oral Surgery Clinic' : 'Dermatology & Aesthetics Clinic')
+  ).trim();
+  const logoDataUri = input.clinicLogoDataUri || branding?.logoDataUri || null;
+  const clinicPhone = input.clinicPhone || branding?.phone || null;
+  const clinicAddress =
+    input.clinicAddress ||
+    [branding?.addressLine, branding?.city].filter(Boolean).join(', ') ||
+    (input.branchName && input.branchName !== clinicDisplay ? input.branchName : null);
+  const taglineLine = clinicAddress
+    ? `${isDental ? 'DENTAL CARE' : 'DERMATOLOGY & AESTHETICS'}  •  ${clinicAddress.toUpperCase()}`
+    : theme.tagline;
+  const brandMarkHtml = logoDataUri
+    ? `<img src="${logoDataUri}" alt="${esc(clinicDisplay)}" style="width:46px;height:46px;object-fit:contain;border-radius:8px;background:#ffffff;flex-shrink:0;" />`
+    : theme.emblem;
   const formattedVisitDate = formatPrettyDate(input.visitDate);
   const formattedFollowUp = formatPrettyDate(input.followUpDate);
   const hasAlert = Boolean(input.medicalAlerts && input.medicalAlerts.trim());
@@ -610,11 +634,11 @@ export async function printSpecialtyQrCareCard(input: SpecialtyQrCareCardInput):
         </svg>
 
         <div class="brand">
-          ${theme.emblem}
+          ${brandMarkHtml}
           <div class="brand-divider"></div>
           <div>
             <h1 class="clinic-name">${esc(clinicDisplay)}</h1>
-            <div class="clinic-tagline">${esc(theme.tagline)}</div>
+            <div class="clinic-tagline">${esc(taglineLine)}</div>
           </div>
         </div>
 
@@ -739,7 +763,7 @@ export async function printSpecialtyQrCareCard(input: SpecialtyQrCareCardInput):
         <div class="footer-left">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01"/><path d="M9 13h.01"/><path d="M9 17h.01"/></svg>
           <span>${esc(clinicDisplay)}</span>
-          ${input.clinicPhone ? `<span class="footer-sep"></span><span class="footer-phone">Helpline: ${esc(input.clinicPhone)}</span>` : ''}
+          ${clinicPhone ? `<span class="footer-sep"></span><span class="footer-phone">Helpline: ${esc(clinicPhone)}</span>` : ''}
         </div>
         <div class="footer-right">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
