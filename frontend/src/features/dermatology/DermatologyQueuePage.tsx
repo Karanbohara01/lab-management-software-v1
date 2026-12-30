@@ -38,6 +38,7 @@ import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
+import { printSpecialtyQrCareCard } from '@/features/portal/specialtyQrCard';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermReceiptModal } from './DermPrintModal';
 import { DermAnalyticsPanel, DermProviderPayoutsPanel } from './DermAnalyticsAndPayoutsPanel';
@@ -86,7 +87,7 @@ export function DermatologyQueuePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE);
   const canBill = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_BILLING);
 
@@ -249,6 +250,38 @@ export function DermatologyQueuePage() {
   }, [recentFollowUpPage?.content]);
 
   const [startingVisitId, setStartingVisitId] = useState<number | null>(null);
+  const [qrBusyId, setQrBusyId] = useState<number | null>(null);
+
+  const handlePrintQrCard = async (v: DermVisit) => {
+    if (!v.patientId) {
+      toast.error(t('Register patient profile first to generate a QR Care Card'));
+      return;
+    }
+    setQrBusyId(v.id);
+    try {
+      const link = await patientsApi.portalLink(v.patientId);
+      const fitz = FITZPATRICK_SCALE.find((f) => f.value === v.fitzpatrickType);
+      await printSpecialtyQrCareCard({
+        specialty: 'DERMATOLOGY',
+        clinicName: user?.homeBranchName || 'Dermatology & Aesthetics Clinic',
+        patientName: v.patientName,
+        patientMrn: v.patientMrn,
+        patientAgeGender: v.patientAgeGender,
+        doctorName: v.doctorName,
+        visitNumber: v.visitNumber,
+        visitDate: v.visitDate,
+        diagnosis: v.diagnosis,
+        chiefComplaint: v.chiefComplaint,
+        fitzpatrickLabel: fitz?.shortLabel || v.fitzpatrickType || undefined,
+        followUpDate: v.followUpDate,
+        portalUrl: link.url,
+      });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not generate QR Care Card'));
+    } finally {
+      setQrBusyId(null);
+    }
+  };
 
   const handleStartConsult = async (v: DermVisit) => {
     if (v.status === 'CHECKED_IN') {
@@ -608,6 +641,17 @@ export function DermatologyQueuePage() {
                           {t('Collect')}
                         </Button>
                       )}
+                      {v.patientId && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={qrBusyId === v.id}
+                          onClick={() => handlePrintQrCard(v)}
+                          title={t('Print QR Skincare Card')}
+                        >
+                          <QrCode className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => setReceiptVisit(v)} title={t('Print Receipt')}>
                         <Printer className="h-3.5 w-3.5" aria-hidden />
                       </Button>
@@ -663,16 +707,38 @@ export function DermatologyQueuePage() {
                         </div>
                       </td>
                       <td className="px-3 py-3 align-top">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                             {formatMoney(v.consultationFee)}
                           </span>
-                          <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
-                            {v.paymentStatus}
-                          </Badge>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                v.paymentStatus === 'PAID'
+                                  ? 'bg-emerald-500'
+                                  : v.paymentStatus === 'PARTIAL'
+                                    ? 'bg-amber-500'
+                                    : 'bg-rose-500'
+                              }`}
+                            />
+                            {v.paymentStatus === 'PAID' ? t('Paid') : v.paymentStatus === 'PARTIAL' ? t('Partial') : t('Unpaid')}
+                          </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                v.status === 'COMPLETED'
+                                  ? 'bg-emerald-500'
+                                  : v.status === 'IN_CONSULTATION'
+                                    ? 'bg-sky-500'
+                                    : v.status === 'CANCELLED'
+                                      ? 'bg-rose-500'
+                                      : 'bg-amber-500'
+                              }`}
+                            />
+                            {v.status.replace(/_/g, ' ')}
+                          </span>
                           {v.invoiceId && (
                             <Link
                               to={`/app/invoices/${v.invoiceId}`}
@@ -712,6 +778,18 @@ export function DermatologyQueuePage() {
                             >
                               <Wallet className="h-3 w-3" aria-hidden />
                               {t('Pay')}
+                            </Button>
+                          )}
+                          {v.patientId && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              loading={qrBusyId === v.id}
+                              onClick={() => handlePrintQrCard(v)}
+                              title={t('Print QR Skincare Card')}
+                            >
+                              <QrCode className="h-3.5 w-3.5" aria-hidden />
                             </Button>
                           )}
                           <Button

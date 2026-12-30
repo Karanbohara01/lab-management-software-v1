@@ -176,6 +176,7 @@ export const router = createBrowserRouter([
 
       route('ird', lazyPage(() => import('@/features/ird/IrdSubmissionsPage'), 'IrdSubmissionsPage'), [P.IRD_SUBMISSION_READ]),
       route('ird/:id', lazyPage(() => import('@/features/ird/IrdSubmissionDetailPage'), 'IrdSubmissionDetailPage'), [P.IRD_SUBMISSION_READ]),
+      route('insurance-claims', lazyPage(() => import('@/features/insurance/InsuranceClaimsPage'), 'InsuranceClaimsPage'), [P.INVOICE_READ, P.REPORTING_READ, P.ACCOUNTING_READ]),
 
       route('inventory', lazyPage(() => import('@/features/inventory/InventoryPage'), 'InventoryPage'), [P.INVENTORY_READ]),
       route('inventory/:id', lazyPage(() => import('@/features/inventory/InventoryItemDetailPage'), 'InventoryItemDetailPage'), [P.INVENTORY_READ]),

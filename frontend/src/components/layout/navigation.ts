@@ -244,6 +244,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Master bill', to: '/app/master-bill', icon: FlatFinMasterBillIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'Corrections', to: '/app/corrections', icon: FlatFinCorrectionsIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'IRD / e-Billing', to: '/app/ird', icon: FlatFinIrdIcon, anyPermission: [PERMISSIONS.IRD_SUBMISSION_READ] },
+      { label: 'SSF & HIB Claims', to: '/app/insurance-claims', icon: FlatFinMasterBillIcon, anyPermission: [PERMISSIONS.INVOICE_READ, PERMISSIONS.REPORTING_READ, PERMISSIONS.ACCOUNTING_READ] },
       { label: 'Doctor commission', to: '/app/commission', icon: FlatFinCommissionIcon, anyPermission: [PERMISSIONS.COMMISSION_READ] },
       { label: 'Accounting & Ledger', to: '/app/accounting', icon: FlatFinSalesBookIcon, anyPermission: [PERMISSIONS.ACCOUNTING_READ] },
       { label: 'Expenses & Payables', to: '/app/accounting/expenses', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.ACCOUNTING_READ] },
