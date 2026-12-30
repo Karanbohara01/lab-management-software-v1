@@ -257,6 +257,7 @@ export function ReportDocument({
       )}
       <div
         {...(!isPreview ? { id: 'report-print' } : {})}
+        style={{ colorScheme: 'light', backgroundColor: '#ffffff', color: '#000000' }}
         className="mx-auto max-w-3xl bg-white text-[13px] text-black print:mx-0 print:w-full print:max-w-none"
       >
         {/* The whole document sits in one frame table so the letterhead and the standing footer

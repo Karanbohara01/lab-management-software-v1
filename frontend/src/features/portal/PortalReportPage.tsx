@@ -34,29 +34,37 @@ export function PortalReportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-muted px-4 py-8">
-      <div className="mx-auto w-full max-w-3xl">
-        <div data-print-hide className="mb-4 flex items-center gap-2">
+    <div className="min-h-screen bg-surface-muted px-2 py-4 sm:px-4 sm:py-8 print:min-h-0 print:bg-white print:p-0">
+      <div className="mx-auto w-full max-w-3xl print:max-w-none">
+        <div data-print-hide className="mb-3 flex flex-wrap items-center gap-2 sm:mb-4">
           <Link to={`/portal/${token}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
             <ArrowLeft className="h-4 w-4" aria-hidden />
             {t('Back')}
           </Link>
           <div className="flex-1" />
-          <Button variant="secondary" onClick={() => window.print()}>
+          <Button size="sm" variant="secondary" onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden />
             {t('Print')}
           </Button>
           {/* Patients are usually here to keep or forward the report, not to print it — give them
               the laboratory's own PDF rather than a print of this web page. */}
           {report.verificationToken && (
-            <Button variant="secondary" onClick={() => void downloadPdf()} loading={downloading}>
+            <Button size="sm" variant="primary" onClick={() => void downloadPdf()} loading={downloading}>
               <Download className="h-4 w-4" aria-hidden />
               {t('Download PDF')}
             </Button>
           )}
         </div>
-        <div className="rounded-lg border border-border bg-white shadow-card">
-          <ReportDocument report={report} />
+        <p data-print-hide className="mb-2 text-center text-[11px] text-muted sm:hidden">
+          {t('Swipe left/right to inspect full report columns, or tap Download PDF.')}
+        </p>
+        <div
+          className="overflow-x-auto rounded-lg border border-border bg-white text-black shadow-card print:overflow-visible print:rounded-none print:border-0 print:shadow-none"
+          style={{ colorScheme: 'light' }}
+        >
+          <div className="min-w-[640px] print:min-w-0">
+            <ReportDocument report={report} />
+          </div>
         </div>
       </div>
     </div>

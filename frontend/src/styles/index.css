@@ -333,12 +333,30 @@
   @page {
     margin: 12mm;
   }
+  :root,
+  html,
+  html.dark,
+  body {
+    color-scheme: light !important;
+    --background: 0 0% 100% !important;
+    --foreground: 222 47% 11% !important;
+    --surface: 0 0% 100% !important;
+    --surface-muted: 210 40% 98% !important;
+    --border: 214 32% 91% !important;
+    --muted: 215 16% 47% !important;
+    --muted-foreground: 215 16% 47% !important;
+  }
   html,
   body,
   #root {
     overflow: visible !important;
     height: auto !important;
-    background: #fff !important;
+    min-height: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .min-h-screen {
+    min-height: 0 !important;
   }
   .print\:block {
     display: block !important;
