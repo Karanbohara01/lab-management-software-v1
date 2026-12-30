@@ -1031,7 +1031,7 @@ export function PhysioWorkspacePage() {
       </div>
 
       {/* Interactive 4-Step Clinical Workflow Guide */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         <button
           type="button"
           onClick={openNewVisit}
@@ -1204,7 +1204,7 @@ export function PhysioWorkspacePage() {
                   View all plans →
                 </button>
               </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <div className="mt-2.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 no-scrollbar sm:flex-wrap sm:overflow-visible">
                 {plans
                   .filter((p) => p.status === 'ACTIVE')
                   .slice(0, 8)
@@ -1213,7 +1213,7 @@ export function PhysioWorkspacePage() {
                       key={p.id}
                       type="button"
                       onClick={() => openSessionModal({ plan: p })}
-                      className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1.5 text-xs transition hover:border-primary/50 hover:bg-surface cursor-pointer"
+                      className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1.5 text-xs transition hover:border-primary/50 hover:bg-surface cursor-pointer"
                     >
                       <span className="font-medium text-foreground">{p.patientName}</span>
                       <span className="font-mono text-[11px] text-muted">
@@ -1249,259 +1249,371 @@ export function PhysioWorkspacePage() {
               </div>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-border bg-surface-muted/40 text-[11px] font-medium uppercase tracking-wider text-muted">
-                  <tr>
-                    <th className="whitespace-nowrap px-4 py-3">Visit</th>
-                    <th className="whitespace-nowrap px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Region &amp; Diagnosis</th>
-                    <th className="whitespace-nowrap px-4 py-3">Pain &amp; Safety</th>
-                    <th className="whitespace-nowrap px-4 py-3 text-right">Fee</th>
-                    <th className="whitespace-nowrap px-4 py-3">Status</th>
-                    <th className="whitespace-nowrap px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/70">
-                  {visits.map((v) => {
-                    const contras = parseContraindications(v.contraindicationsJson);
-                    const matchedPlan = plans.find((p) => p.patientId === v.patientId && p.status === 'ACTIVE');
-                    const payMeta = paymentStatusMeta(v.paymentStatus);
-                    const stMeta = visitStatusMeta(v.status);
-                    const concession = concessionBadge(v.concessionType, v.concessionPercent);
-                    return (
-                      <tr key={v.id} className="transition-colors hover:bg-surface-muted/35">
-                        <td className="whitespace-nowrap px-4 py-3.5 align-middle">
-                          <div className="flex items-center gap-2.5">
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface font-mono text-xs font-semibold text-foreground">
-                              {v.tokenNumber ?? '—'}
-                            </span>
-                            <div>
-                              <div className="font-mono text-xs font-semibold text-foreground">
-                                {v.visitNumber}
+            <>
+              {/* Desktop / Laptop Responsive Table (fits cleanly 1024px–1920px with zero clipping) */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border bg-surface-muted/40 text-[11px] font-medium uppercase tracking-wider text-muted">
+                    <tr>
+                      <th className="whitespace-nowrap px-3 py-3">Visit</th>
+                      <th className="whitespace-nowrap px-3 py-3">Patient</th>
+                      <th className="px-3 py-3">Region &amp; Diagnosis</th>
+                      <th className="whitespace-nowrap px-3 py-3">Pain &amp; Safety</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">Fee</th>
+                      <th className="hidden whitespace-nowrap px-3 py-3 xl:table-cell">Status</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {visits.map((v, idx) => {
+                      const contras = parseContraindications(v.contraindicationsJson);
+                      const matchedPlan = plans.find((p) => p.patientId === v.patientId && p.status === 'ACTIVE');
+                      const payMeta = paymentStatusMeta(v.paymentStatus);
+                      const stMeta = visitStatusMeta(v.status);
+                      const concession = concessionBadge(v.concessionType, v.concessionPercent);
+                      const needsAssess = v.status === 'WAITING';
+                      const hasPlan = Boolean(matchedPlan);
+                      const needsPlan = v.status === 'IN_ASSESSMENT' && !hasPlan;
+                      const needsBill =
+                        !v.invoiceId &&
+                        v.netFee > 0 &&
+                        v.paymentStatus !== 'PAID' &&
+                        v.paymentStatus !== 'WAIVED';
+                      const primaryAction = needsAssess
+                        ? { label: 'Assess', variant: 'primary' as const, onClick: () => openAssessModal(v) }
+                        : hasPlan && matchedPlan
+                          ? {
+                              label: `Day ${Math.min(matchedPlan.plannedSessions, matchedPlan.completedSessions + 1)}/${matchedPlan.plannedSessions}`,
+                              variant: 'primary' as const,
+                              onClick: () => openSessionModal({ plan: matchedPlan }),
+                            }
+                          : needsPlan
+                            ? {
+                                label: 'Therapy',
+                                variant: 'primary' as const,
+                                onClick: () => openSessionModal({ visit: v }),
+                              }
+                            : needsBill
+                              ? {
+                                  label: 'Collect',
+                                  variant: 'primary' as const,
+                                  onClick: () => void handleIssueVisitBill(v),
+                                }
+                              : {
+                                  label: 'Print Rx',
+                                  variant: 'secondary' as const,
+                                  onClick: () => void handlePrintRxCard(v, matchedPlan),
+                                };
+                      const menuOpen = openMenuVisitId === v.id;
+                      const openUpward = visits.length > 3 && idx >= visits.length - 2;
+
+                      return (
+                        <tr key={v.id} className="transition-colors hover:bg-surface-muted/35">
+                          <td className="whitespace-nowrap px-3 py-3 align-middle">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface font-mono text-[11px] font-semibold text-foreground">
+                                {v.tokenNumber ?? '—'}
+                              </span>
+                              <div>
+                                <div className="font-mono text-xs font-semibold text-foreground">
+                                  {v.visitNumber}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-muted">
+                                  <span>{v.visitDate}</span>
+                                  <span className="inline-flex items-center gap-1 xl:hidden">
+                                    · <span className={`h-1.5 w-1.5 rounded-full ${stMeta.dot}`} /> {stMeta.label}
+                                  </span>
+                                </div>
                               </div>
-                              <div className="text-[11px] text-muted">{v.visitDate}</div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle">
-                          <div className="whitespace-nowrap font-medium text-foreground">
-                            {v.patientName}
-                          </div>
-                          <div className="mt-0.5 whitespace-nowrap text-[11px] text-muted">
-                            <span className="font-mono">{v.patientMrn || '—'}</span>
-                            {v.patientPhone ? <span> · {v.patientPhone}</span> : null}
-                          </div>
-                          {concession && <div className="mt-0.5">{concession}</div>}
-                        </td>
-                        <td className="max-w-[260px] px-4 py-3.5 align-middle">
-                          <div className="truncate font-medium text-foreground">
-                            {v.bodyRegion || 'General Assessment'}
-                          </div>
-                          <div className="mt-0.5 truncate text-[12px] text-muted">
-                            {v.diagnosis || v.chiefComplaint || 'Pending assessment'}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 align-middle">
-                          <div className="flex items-center gap-2.5">
-                            {v.vasPainScore != null ? (
-                              <span className={`font-mono text-xs tabular-nums ${vasColor(v.vasPainScore)}`}>
-                                {v.vasPainScore}/10
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted">—</span>
-                            )}
-                            {contras.length > 0 && (
-                              <span
-                                title={contras.join(', ')}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
-                              >
-                                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                                {contras.length} {contras.length === 1 ? 'Alert' : 'Alerts'}
-                              </span>
-                            )}
-                          </div>
-                          {(v.outcomeScale && v.outcomeScore != null) || v.consentSigned ? (
-                            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted">
-                              {v.outcomeScale && v.outcomeScore != null && (
-                                <span className="font-mono">
-                                  {v.outcomeScale} {Math.round(v.outcomeScore)}%
+                          </td>
+                          <td className="max-w-[165px] px-3 py-3 align-middle xl:max-w-[195px]">
+                            <div className="truncate font-medium text-foreground" title={v.patientName}>
+                              {v.patientName}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-muted">
+                              <span className="font-mono">{v.patientMrn || '—'}</span>
+                              {v.patientPhone ? <span> · {v.patientPhone}</span> : null}
+                            </div>
+                            {concession && <div className="mt-0.5">{concession}</div>}
+                          </td>
+                          <td className="max-w-[165px] px-3 py-3 align-middle xl:max-w-[215px]">
+                            <div className="truncate font-medium text-foreground" title={v.bodyRegion || 'General Assessment'}>
+                              {v.bodyRegion || 'General Assessment'}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-muted" title={v.diagnosis || v.chiefComplaint || undefined}>
+                              {v.diagnosis || v.chiefComplaint || 'Pending assessment'}
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 align-middle">
+                            <div className="flex items-center gap-2">
+                              {v.vasPainScore != null ? (
+                                <span className={`font-mono text-xs tabular-nums ${vasColor(v.vasPainScore)}`}>
+                                  {v.vasPainScore}/10
                                 </span>
+                              ) : (
+                                <span className="text-xs text-muted">—</span>
                               )}
-                              {v.consentSigned && (
-                                <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                                  <ShieldCheck className="h-3 w-3" />
-                                  Consent
+                              {contras.length > 0 && (
+                                <span
+                                  title={contras.join(', ')}
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                                >
+                                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                                  {contras.length}
                                 </span>
                               )}
                             </div>
-                          ) : null}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right align-middle">
-                          <div className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                            {formatMoney(v.netFee)}
-                          </div>
-                          <div className={`mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium ${payMeta.text}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${payMeta.dot}`} aria-hidden />
-                            {payMeta.label}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 align-middle">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground">
-                            <span className={`h-1.5 w-1.5 rounded-full ${stMeta.dot}`} aria-hidden />
-                            {stMeta.label}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right align-middle">
-                          {(() => {
-                            const needsAssess = v.status === 'WAITING';
-                            const hasPlan = Boolean(matchedPlan);
-                            const needsPlan = v.status === 'IN_ASSESSMENT' && !hasPlan;
-                            const needsBill =
-                              !v.invoiceId &&
-                              v.netFee > 0 &&
-                              v.paymentStatus !== 'PAID' &&
-                              v.paymentStatus !== 'WAIVED';
-
-                            const primaryAction = needsAssess
-                              ? { label: 'Start Assessment', variant: 'primary' as const, onClick: () => openAssessModal(v) }
-                              : hasPlan && matchedPlan
-                                ? {
-                                    label: `Log Day ${Math.min(matchedPlan.plannedSessions, matchedPlan.completedSessions + 1)}/${matchedPlan.plannedSessions}`,
-                                    variant: 'primary' as const,
-                                    onClick: () => openSessionModal({ plan: matchedPlan }),
-                                  }
-                                : needsPlan
-                                  ? {
-                                      label: 'Start Therapy',
-                                      variant: 'primary' as const,
-                                      onClick: () => openSessionModal({ visit: v }),
-                                    }
-                                  : needsBill
-                                    ? {
-                                        label: 'Collect Fee',
-                                        variant: 'primary' as const,
-                                        onClick: () => void handleIssueVisitBill(v),
-                                      }
-                                    : {
-                                        label: 'Print Rx & QR',
-                                        variant: 'secondary' as const,
-                                        onClick: () => void handlePrintRxCard(v, matchedPlan),
-                                      };
-
-                            const menuOpen = openMenuVisitId === v.id;
-                            return (
-                              <div className="relative inline-flex items-center justify-end gap-1.5">
-                                <Button
-                                  size="sm"
-                                  variant={primaryAction.variant}
-                                  onClick={primaryAction.onClick}
-                                  className="gap-1"
-                                >
-                                  <span>{primaryAction.label}</span>
-                                  {primaryAction.variant === 'primary' && <ArrowRight className="h-3.5 w-3.5" />}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="px-1.5 text-muted hover:text-foreground"
-                                  title="More actions"
-                                  aria-label="More actions"
-                                  onClick={() => setOpenMenuVisitId(menuOpen ? null : v.id)}
-                                >
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-
-                                {menuOpen && (
-                                  <div className="absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border border-border bg-surface p-1 text-left shadow-lg">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuVisitId(null);
-                                        openAssessModal(v);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                    >
-                                      <Stethoscope className="h-3.5 w-3.5 text-muted" />
-                                      {needsAssess ? 'Start Clinical Assessment' : 'Edit Assessment & Pain Map'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuVisitId(null);
-                                        openSessionModal({ visit: v, plan: matchedPlan });
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                    >
-                                      <Activity className="h-3.5 w-3.5 text-muted" />
-                                      Log Therapy Session (P1–P6)
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuVisitId(null);
-                                        openNewPlanFromVisit(v);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                    >
-                                      <CalendarCheck className="h-3.5 w-3.5 text-muted" />
-                                      Create Multi-Session Plan
-                                    </button>
-                                    <div className="my-1 border-t border-border" />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuVisitId(null);
-                                        void handlePrintRxCard(v, matchedPlan);
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                    >
-                                      <Printer className="h-3.5 w-3.5 text-muted" />
-                                      Print Rx &amp; QR Attendance Card
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuVisitId(null);
-                                        sharePhysioWhatsApp({
-                                          clinicName: clinicInfo.name,
-                                          patientName: v.patientName,
-                                          phone: v.patientPhone,
-                                          diagnosis: v.diagnosis,
-                                          modalities: matchedPlan?.recommendedModalities,
-                                          homeExercise: v.homeExercisePlan,
-                                        });
-                                      }}
-                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                    >
-                                      <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
-                                      WhatsApp Home Exercises
-                                    </button>
-                                    {!v.invoiceId && v.netFee > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setOpenMenuVisitId(null);
-                                          void handleIssueVisitBill(v);
-                                        }}
-                                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
-                                      >
-                                        <Receipt className="h-3.5 w-3.5 text-muted" />
-                                        Issue IRD Bill ({formatMoney(v.netFee)})
-                                      </button>
-                                    )}
-                                  </div>
+                            {(v.outcomeScale && v.outcomeScore != null) || v.consentSigned ? (
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                                {v.outcomeScale && v.outcomeScore != null && (
+                                  <span className="font-mono">
+                                    {v.outcomeScale} {Math.round(v.outcomeScore)}%
+                                  </span>
+                                )}
+                                {v.consentSigned && (
+                                  <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+                                    <ShieldCheck className="h-3 w-3" />
+                                  </span>
                                 )}
                               </div>
-                            );
-                          })()}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            ) : null}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 text-right align-middle">
+                            <div className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                              {formatMoney(v.netFee)}
+                            </div>
+                            <div className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium ${payMeta.text}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${payMeta.dot}`} aria-hidden />
+                              {payMeta.label}
+                            </div>
+                          </td>
+                          <td className="hidden whitespace-nowrap px-3 py-3 align-middle xl:table-cell">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                              <span className={`h-1.5 w-1.5 rounded-full ${stMeta.dot}`} aria-hidden />
+                              {stMeta.label}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 text-right align-middle">
+                            <div className="relative inline-flex items-center justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant={primaryAction.variant}
+                                onClick={primaryAction.onClick}
+                                className="h-8 gap-1 px-2.5"
+                              >
+                                <span>{primaryAction.label}</span>
+                                {primaryAction.variant === 'primary' && <ArrowRight className="h-3 w-3" />}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 px-1.5 text-muted hover:text-foreground"
+                                title="More actions"
+                                aria-label="More actions"
+                                onClick={() => setOpenMenuVisitId(menuOpen ? null : v.id)}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+
+                              {menuOpen && (
+                                <div
+                                  className={`absolute right-0 z-30 w-56 rounded-xl border border-border bg-surface p-1 text-left shadow-lg ${
+                                    openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      openAssessModal(v);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    <Stethoscope className="h-3.5 w-3.5 text-muted" />
+                                    {needsAssess ? 'Start Clinical Assessment' : 'Edit Assessment & Pain Map'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      openSessionModal({ visit: v, plan: matchedPlan });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    <Activity className="h-3.5 w-3.5 text-muted" />
+                                    Log Therapy Session (P1–P6)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      openNewPlanFromVisit(v);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    <CalendarCheck className="h-3.5 w-3.5 text-muted" />
+                                    Create Multi-Session Plan
+                                  </button>
+                                  <div className="my-1 border-t border-border" />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      void handlePrintRxCard(v, matchedPlan);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    <Printer className="h-3.5 w-3.5 text-muted" />
+                                    Print Rx &amp; QR Attendance Card
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      sharePhysioWhatsApp({
+                                        clinicName: clinicInfo.name,
+                                        patientName: v.patientName,
+                                        phone: v.patientPhone,
+                                        diagnosis: v.diagnosis,
+                                        modalities: matchedPlan?.recommendedModalities,
+                                        homeExercise: v.homeExercisePlan,
+                                      });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                                    WhatsApp Home Exercises
+                                  </button>
+                                  {!v.invoiceId && v.netFee > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuVisitId(null);
+                                        void handleIssueVisitBill(v);
+                                      }}
+                                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                                    >
+                                      <Receipt className="h-3.5 w-3.5 text-muted" />
+                                      Issue IRD Bill ({formatMoney(v.netFee)})
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile / Small Tablet Stacked Card View */}
+              <div className="divide-y divide-border md:hidden">
+                {visits.map((v) => {
+                  const contras = parseContraindications(v.contraindicationsJson);
+                  const matchedPlan = plans.find((p) => p.patientId === v.patientId && p.status === 'ACTIVE');
+                  const payMeta = paymentStatusMeta(v.paymentStatus);
+                  const stMeta = visitStatusMeta(v.status);
+                  const concession = concessionBadge(v.concessionType, v.concessionPercent);
+                  const needsAssess = v.status === 'WAITING';
+                  const hasPlan = Boolean(matchedPlan);
+                  const needsPlan = v.status === 'IN_ASSESSMENT' && !hasPlan;
+                  const needsBill =
+                    !v.invoiceId &&
+                    v.netFee > 0 &&
+                    v.paymentStatus !== 'PAID' &&
+                    v.paymentStatus !== 'WAIVED';
+                  const primaryAction = needsAssess
+                    ? { label: 'Start Assessment', variant: 'primary' as const, onClick: () => openAssessModal(v) }
+                    : hasPlan && matchedPlan
+                      ? {
+                          label: `Log Day ${Math.min(matchedPlan.plannedSessions, matchedPlan.completedSessions + 1)}/${matchedPlan.plannedSessions}`,
+                          variant: 'primary' as const,
+                          onClick: () => openSessionModal({ plan: matchedPlan }),
+                        }
+                      : needsPlan
+                        ? {
+                            label: 'Start Therapy',
+                            variant: 'primary' as const,
+                            onClick: () => openSessionModal({ visit: v }),
+                          }
+                        : needsBill
+                          ? {
+                              label: 'Collect Fee',
+                              variant: 'primary' as const,
+                              onClick: () => void handleIssueVisitBill(v),
+                            }
+                          : {
+                              label: 'Print Rx & QR',
+                              variant: 'secondary' as const,
+                              onClick: () => void handlePrintRxCard(v, matchedPlan),
+                            };
+                  return (
+                    <div key={v.id} className="space-y-2.5 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface font-mono text-[11px] font-semibold">
+                              {v.tokenNumber ?? '—'}
+                            </span>
+                            <span className="truncate font-semibold text-foreground">{v.patientName}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted">
+                            <span className="font-mono">{v.visitNumber}</span> · {v.patientMrn || '—'}
+                            {v.patientPhone ? ` · ${v.patientPhone}` : ''}
+                          </div>
+                          {concession && <div className="mt-0.5">{concession}</div>}
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                          <span className={`h-1.5 w-1.5 rounded-full ${stMeta.dot}`} />
+                          {stMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="text-xs">
+                        <div className="font-medium text-foreground">{v.bodyRegion || 'General Assessment'}</div>
+                        <div className="text-muted">{v.diagnosis || v.chiefComplaint || 'Pending assessment'}</div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2.5">
+                          {v.vasPainScore != null && (
+                            <span className={`font-mono ${vasColor(v.vasPainScore)}`}>VAS {v.vasPainScore}/10</span>
+                          )}
+                          {contras.length > 0 && (
+                            <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
+                              <ShieldAlert className="h-3.5 w-3.5" /> {contras.length} Alert
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-foreground">{formatMoney(v.netFee)}</span>
+                          <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${payMeta.text}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${payMeta.dot}`} />
+                            {payMeta.label}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <Button size="sm" variant={primaryAction.variant} onClick={primaryAction.onClick} className="flex-1 gap-1">
+                          {primaryAction.label}
+                          {primaryAction.variant === 'primary' && <ArrowRight className="h-3.5 w-3.5" />}
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => openAssessModal(v)}>
+                          Assess
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => void handlePrintRxCard(v, matchedPlan)} title="Print Rx & QR">
+                          <Printer className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </Card>
         </div>
