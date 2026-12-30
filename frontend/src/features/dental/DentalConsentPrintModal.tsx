@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eraser, FileCheck2, Printer, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, FileCheck2, Printer, ShieldCheck } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SignaturePad } from '@/components/ui/SignaturePad';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead } from '@/components/print/PrintLetterhead';
 import { useToast } from '@/components/ui/toast';
@@ -110,13 +111,10 @@ export function DentalConsentPrintModal({
 }) {
   const t = useT();
   const toast = useToast();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const drawingRef = useRef(false);
-
   const [templateType, setTemplateType] = useState<DentalConsentTemplateType>('GENERAL_DENTAL');
   const [signedBy, setSignedBy] = useState('');
   const [witnessName, setWitnessName] = useState('');
-  const [hasInk, setHasInk] = useState(false);
+  const [sigDataUrl, setSigDataUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [localSignature, setLocalSignature] = useState<string | null>(null);
@@ -132,71 +130,26 @@ export function DentalConsentPrintModal({
     setWitnessName('');
     setLocalSignature(treatment.consentSignatureData || null);
     setLocalSignedAt(treatment.consentSignedAt || null);
-    setHasInk(false);
+    setSigDataUrl(null);
   }, [treatment]);
 
   if (!treatment) return null;
 
   const tpl = TEMPLATES.find((x) => x.type === templateType) ?? TEMPLATES[4]!;
 
-  const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) / rect.width) * e.currentTarget.width,
-      y: ((e.clientY - rect.top) / rect.height) * e.currentTarget.height,
-    };
-  };
-
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
-    const { x, y } = getPos(e);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    const { x, y } = getPos(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    setHasInk(true);
-  };
-
-  const onPointerUp = () => {
-    drawingRef.current = false;
-  };
-
-  const clearPad = () => {
-    const c = canvasRef.current;
-    if (!c) return;
-    c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
-    setHasInk(false);
-  };
-
   const handleSignSave = async () => {
-    const c = canvasRef.current;
-    if (!c || !hasInk) {
+    if (!sigDataUrl) {
       toast.error(t('Please draw the patient or guardian signature first'));
       return;
     }
-    const dataUrl = c.toDataURL('image/png');
     setSaving(true);
     try {
       const updated = await dentalApi.treatments.signConsent(treatment.id, {
-        signatureDataUrl: dataUrl,
+        signatureDataUrl: sigDataUrl,
         signedBy: signedBy.trim() || treatment.patientName,
         consentTemplateType: templateType,
       });
-      setLocalSignature(updated.consentSignatureData || dataUrl);
+      setLocalSignature(updated.consentSignatureData || sigDataUrl);
       setLocalSignedAt(updated.consentSignedAt || new Date().toISOString());
       toast.success(t('Medico-legal dental consent signed & archived'));
       onSigned?.(updated);
@@ -354,7 +307,7 @@ export function DentalConsentPrintModal({
                       size="sm"
                       onClick={() => {
                         setLocalSignature(null);
-                        setHasInk(false);
+                        setSigDataUrl(null);
                       }}
                     >
                       {t('Re-sign')}
@@ -373,39 +326,11 @@ export function DentalConsentPrintModal({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-foreground">{t('Patient / Guardian Signature')}</span>
-                    <button
-                      type="button"
-                      onClick={clearPad}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <Eraser className="h-3 w-3" />
-                      {t('Clear')}
-                    </button>
-                  </div>
-                  <div className="relative overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white shadow-inner dark:border-slate-600">
-                    <canvas
-                      ref={canvasRef}
-                      width={640}
-                      height={160}
-                      onPointerDown={onPointerDown}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={onPointerUp}
-                      onPointerLeave={onPointerUp}
-                      className="relative z-10 block h-36 w-full touch-none cursor-crosshair"
-                    />
-                    <div className="pointer-events-none absolute inset-x-5 bottom-6 flex items-end border-b border-slate-200 pb-1">
-                      <span className="select-none font-serif text-sm leading-none text-slate-300">×</span>
-                    </div>
-                    {!hasInk && (
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-slate-400">
-                        {t('Sign here with mouse, finger, or stylus')}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <SignaturePad
+                  label={t('Patient / Guardian Signature')}
+                  height={144}
+                  onChange={setSigDataUrl}
+                />
               )}
             </div>
 
@@ -416,7 +341,7 @@ export function DentalConsentPrintModal({
                   variant="primary"
                   className="w-full"
                   onClick={handleSignSave}
-                  disabled={saving || !hasInk}
+                  disabled={saving || !sigDataUrl}
                 >
                   <FileCheck2 className="h-4 w-4" aria-hidden />
                   {saving ? t('Saving...') : t('Save Digital Consent')}

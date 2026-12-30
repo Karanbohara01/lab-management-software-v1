@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Eraser, PenTool, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Eraser, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SignaturePad } from '@/components/ui/SignaturePad';
 
 export type OutcomeScaleKey = 'ODI' | 'WOMAC' | 'SPADI' | 'NDI';
 
@@ -285,73 +285,7 @@ export function DigitalConsentPad({
     signatureData: string | null;
   }) => void;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const drawingRef = useRef(false);
-  const [hasStroke, setHasStroke] = useState(Boolean(signatureData));
-
-  useEffect(() => {
-    setHasStroke(Boolean(signatureData));
-  }, [signatureData]);
-
-  const getPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-    };
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.setPointerCapture(e.pointerId);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    drawingRef.current = true;
-    const { x, y } = getPos(e);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const { x, y } = getPos(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    setHasStroke(true);
-  };
-
-  const handlePointerUp = () => {
-    if (!drawingRef.current) return;
-    drawingRef.current = false;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/png');
-    onChange({
-      signed: true,
-      procedure: procedure || DEFAULT_CONSENT_PROCEDURE,
-      signerName: signerName || patientName,
-      signatureData: dataUrl,
-    });
-  };
-
   const clearPad = () => {
-    const canvas = canvasRef.current;
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    setHasStroke(false);
     onChange({
       signed: false,
       procedure: procedure || DEFAULT_CONSENT_PROCEDURE,
@@ -429,51 +363,38 @@ export function DigitalConsentPad({
 
         {/* Touch & Mouse Signature Pad */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="inline-flex items-center gap-1 font-medium text-muted">
-              <PenTool className="h-3 w-3 text-primary" />
-              Sign below using mouse, touch screen, or stylus
-            </span>
-            <Button type="button" size="sm" variant="ghost" onClick={clearPad}>
-              <Eraser className="h-3.5 w-3.5 mr-1" />
-              Clear &amp; Re-sign
-            </Button>
-          </div>
-
-          {signatureData && !drawingRef.current && (
-            <div className="rounded-lg border border-emerald-500/35 bg-white p-2 flex flex-col items-center">
+          {signatureData ? (
+            <div className="rounded-lg border border-emerald-500/35 bg-white p-2.5 flex flex-col items-center gap-1.5">
               <img
                 src={signatureData}
                 alt="Patient consent signature"
                 className="max-h-24 w-auto object-contain"
               />
-              <span className="mt-1 text-[10px] font-medium text-slate-500">
-                Captured Signature · {signerName || patientName}
-              </span>
-            </div>
-          )}
-
-          <div
-            className={`relative overflow-hidden rounded-lg border-2 border-dashed ${
-              hasStroke ? 'border-emerald-500/50' : 'border-border'
-            } bg-white ${signatureData ? 'hidden' : 'block'}`}
-          >
-            <canvas
-              ref={canvasRef}
-              width={560}
-              height={150}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              className="h-32 w-full touch-none cursor-crosshair block"
-            />
-            {!hasStroke && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
-                Sign here (Patient / Attendant)
+              <div className="flex w-full items-center justify-between pt-1 border-t border-slate-100">
+                <span className="text-[10px] font-medium text-slate-500">
+                  Captured Signature · {signerName || patientName}
+                </span>
+                <Button type="button" size="sm" variant="ghost" onClick={clearPad}>
+                  <Eraser className="h-3.5 w-3.5 mr-1" />
+                  Clear &amp; Re-sign
+                </Button>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <SignaturePad
+              label="Patient / Guardian Signature"
+              height={132}
+              onChange={(dataUrl) => {
+                if (!dataUrl) return;
+                onChange({
+                  signed: true,
+                  procedure: procedure || DEFAULT_CONSENT_PROCEDURE,
+                  signerName: signerName || patientName,
+                  signatureData: dataUrl,
+                });
+              }}
+            />
+          )}
         </div>
       </div>
     </div>
