@@ -13,6 +13,8 @@ public interface PhysioVisitRepository extends JpaRepository<PhysioVisit, Long> 
 
     List<PhysioVisit> findByVisitDateOrderByTokenNumberAscIdDesc(LocalDate visitDate);
 
+    List<PhysioVisit> findByVisitDateBetween(LocalDate from, LocalDate to);
+
     List<PhysioVisit> findTop100ByOrderByVisitDateDescIdDesc();
 
     List<PhysioVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);

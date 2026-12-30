@@ -132,6 +132,7 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/purchase-orders': { title: 'Purchase orders' },
   '/app/purchase-orders/:id': { title: 'Purchase order', parent: '/app/purchase-orders' },
   '/app/analytics': { title: 'Analytics' },
+  '/app/hmis-report': { title: 'HMIS 9.4 Monthly Report' },
 
   '/app/communication': { title: 'Communication' },
   '/app/communication/send': { title: 'Send SMS', parent: '/app/communication' },

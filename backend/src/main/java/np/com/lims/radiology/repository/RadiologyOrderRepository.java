@@ -19,6 +19,8 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
 
     List<RadiologyOrder> findByEncounterIdOrderByCreatedAtDesc(Long encounterId);
 
+    List<RadiologyOrder> findByCreatedAtBetween(java.time.Instant from, java.time.Instant to);
+
     @Query("SELECT o FROM RadiologyOrder o WHERE " +
            "(:status IS NULL OR o.status = :status) AND " +
            "(:urgency IS NULL OR o.urgency = :urgency) AND " +

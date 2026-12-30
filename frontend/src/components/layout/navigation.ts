@@ -280,6 +280,20 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Suppliers', to: '/app/suppliers', icon: FlatPharmMedicinesIcon, anyPermission: [PERMISSIONS.INVENTORY_READ] },
       { label: 'Purchase orders', to: '/app/purchase-orders', icon: FlatPharmGrnIcon, anyPermission: [PERMISSIONS.INVENTORY_READ] },
       { label: 'Analytics', to: '/app/analytics', icon: FlatOpsAnalyticsIcon, anyPermission: [PERMISSIONS.REPORTING_READ] },
+      {
+        label: 'HMIS 9.4 Report',
+        to: '/app/hmis-report',
+        icon: FlatLabReportIcon,
+        anyPermission: [
+          PERMISSIONS.REPORT_READ,
+          PERMISSIONS.OPD_READ,
+          PERMISSIONS.IPD_READ,
+          PERMISSIONS.PHYSIO_READ,
+          PERMISSIONS.DENTAL_READ,
+          PERMISSIONS.DERMATOLOGY_READ,
+          PERMISSIONS.REPORTING_READ,
+        ],
+      },
     ],
   },
   {

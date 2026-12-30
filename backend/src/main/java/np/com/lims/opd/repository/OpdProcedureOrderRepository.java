@@ -15,6 +15,8 @@ public interface OpdProcedureOrderRepository extends JpaRepository<OpdProcedureO
     List<OpdProcedureOrder> findAllByOrderByOrderDateDescIdDesc();
     List<OpdProcedureOrder> findByOrderDateOrderByIdDesc(LocalDate orderDate);
 
+    List<OpdProcedureOrder> findByOrderDateBetween(LocalDate from, LocalDate to);
+
     @Query("""
             SELECT p FROM OpdProcedureOrder p
             WHERE p.status <> 'CANCELLED'

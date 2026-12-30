@@ -52,6 +52,8 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     long countByOrderedAtGreaterThanEqual(java.time.Instant from);
 
+    List<LabOrder> findByOrderedAtBetween(java.time.Instant from, java.time.Instant to);
+
     @Query("""
             SELECT COUNT(o) FROM LabOrder o
             WHERE o.orderedAt >= :from
