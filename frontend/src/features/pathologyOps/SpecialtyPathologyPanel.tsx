@@ -642,12 +642,12 @@ export function SpecialtyPathologyPanel({
                 <table className="w-full table-fixed text-sm">
                   <thead className="border-b border-border/70 bg-surface-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     <tr>
-                      <th className="w-[12%] px-3.5 py-2.5 text-left">Case #</th>
-                      <th className="w-[17%] px-3 py-2.5 text-left">Patient</th>
+                      <th className="w-[11%] px-3.5 py-2.5 text-left">Case #</th>
+                      <th className="w-[16%] px-3 py-2.5 text-left">Patient</th>
                       <th className="w-[26%] px-3 py-2.5 text-left">{isIhc ? 'Panel & Specimen / Block' : 'Assay & Specimen'}</th>
-                      <th className="w-[21%] px-3 py-2.5 text-left">Diagnosis / Impression</th>
+                      <th className="w-[20%] px-3 py-2.5 text-left">Diagnosis / Impression</th>
                       <th className="w-[9%] px-2 py-2.5 text-center">Status</th>
-                      <th className="w-[15%] px-3.5 py-2.5 text-right">Actions</th>
+                      <th className="w-[18%] px-3.5 py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
@@ -655,7 +655,7 @@ export function SpecialtyPathologyPanel({
                       const rowCount = parseJsonArray<unknown>(r.markersJson).length;
                       return (
                         <tr key={r.id} className="hover:bg-surface-muted/35">
-                          <td className="px-3.5 py-3 align-top">
+                          <td className="px-3.5 py-3 align-middle">
                             <div className="font-mono text-xs font-bold text-primary whitespace-nowrap">{r.caseNumber}</div>
                             {r.receiptDate && (
                               <div className="mt-0.5 font-mono text-[11px] text-muted whitespace-nowrap">
@@ -663,7 +663,7 @@ export function SpecialtyPathologyPanel({
                               </div>
                             )}
                           </td>
-                          <td className="px-3 py-3 align-top">
+                          <td className="px-3 py-3 align-middle">
                             <div className="font-semibold text-foreground truncate" title={r.patientName}>
                               {r.patientName}
                             </div>
@@ -672,26 +672,22 @@ export function SpecialtyPathologyPanel({
                               {r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}
                             </div>
                           </td>
-                          <td className="px-3 py-3 align-top text-xs">
-                            <div className="font-semibold text-foreground leading-snug line-clamp-2" title={r.panelName || r.specimenType}>
+                          <td className="px-3 py-3 align-middle text-xs">
+                            <div className="font-semibold text-foreground leading-snug line-clamp-1" title={r.panelName || r.specimenType}>
                               {r.panelName || r.specimenType}
                             </div>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted">
-                              <span className="truncate">
-                                {r.specimenType}
-                                {r.blockId ? ` · Block: ${r.blockId}` : ''}
-                              </span>
-                              <span className="shrink-0 rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
-                                {rowCount} {isIhc ? 'antibodies' : 'targets'}
-                              </span>
+                            <div className="mt-0.5 truncate text-muted" title={`${r.specimenType}${r.blockId ? ` · Block: ${r.blockId}` : ''} · ${rowCount} ${isIhc ? 'antibodies' : 'targets'}`}>
+                              {r.specimenType}
+                              {r.blockId ? ` · Block: ${r.blockId}` : ''}
+                              <span className="font-medium text-foreground/80"> · {rowCount} {isIhc ? 'antibodies' : 'targets'}</span>
                             </div>
                           </td>
-                          <td className="px-3 py-3 align-top text-xs text-muted">
-                            <div className="line-clamp-2 leading-relaxed" title={r.impression || ''}>
+                          <td className="px-3 py-3 align-middle text-xs text-muted">
+                            <div className="line-clamp-2 leading-snug" title={r.impression || ''}>
                               {r.impression || '—'}
                             </div>
                           </td>
-                          <td className="px-2 py-3 align-top text-center">
+                          <td className="px-2 py-3 align-middle text-center">
                             <span className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground whitespace-nowrap">
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${
@@ -701,31 +697,31 @@ export function SpecialtyPathologyPanel({
                               {r.status === 'FINALIZED' ? 'Final' : 'Draft'}
                             </span>
                           </td>
-                          <td className="px-3.5 py-3 align-top text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                          <td className="px-3.5 py-3 align-middle text-right">
+                            <div className="inline-flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                               <Button
                                 size="sm"
-                                variant="secondary"
-                                className="h-7 px-2 text-[11px]"
+                                variant="ghost"
+                                className="h-8 w-8 p-0"
                                 onClick={() => setPrintReport(r)}
                                 title="View / Print A4 Report"
                               >
-                                <ExternalLink className="h-3 w-3" /> Print
+                                <Printer className="h-4 w-4" />
                               </Button>
                               {r.status !== 'FINALIZED' ? (
                                 <>
                                   <Button
                                     size="sm"
                                     variant="ghost"
-                                    className="h-7 w-7 p-0"
+                                    className="h-8 w-8 p-0"
                                     onClick={() => openEditModal(r)}
                                     title="Edit Case"
                                   >
-                                    <Pencil className="h-3.5 w-3.5" />
+                                    <Pencil className="h-4 w-4" />
                                   </Button>
                                   <Button
                                     size="sm"
-                                    className="h-7 px-2 text-[11px]"
+                                    className="h-8 px-3 text-xs"
                                     onClick={() => setFinalizeTarget(r)}
                                   >
                                     Finalize
@@ -734,11 +730,11 @@ export function SpecialtyPathologyPanel({
                               ) : (
                                 <Button
                                   size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-[11px]"
+                                  variant="secondary"
+                                  className="h-8 px-3 text-xs"
                                   onClick={() => openEditModal(r)}
                                 >
-                                  <Pencil className="h-3 w-3" /> Amend
+                                  <Pencil className="h-3.5 w-3.5" /> Amend
                                 </Button>
                               )}
                             </div>
