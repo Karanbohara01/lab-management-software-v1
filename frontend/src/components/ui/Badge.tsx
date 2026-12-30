@@ -70,7 +70,7 @@ export function Badge({
   const sizeClasses =
     size === 'md'
       ? 'px-3 py-1 text-xs font-semibold'
-      : 'px-2.5 py-0.5 text-[11px] font-semibold';
+      : 'px-2.5 py-0.5 text-[12px] font-semibold';
 
   return (
     <span

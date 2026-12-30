@@ -199,7 +199,7 @@ export function DataTable<T>({
       <div className="touch-scroll hidden overflow-x-auto sm:block [scrollbar-width:thin]">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border/80 bg-surface-muted/60 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            <tr className="border-b border-border/80 bg-surface-muted/60 text-left text-xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
               {columns.map((col) => {
                 const canSort = sortable && !!col.sortKey;
                 const isActive = canSort && activeSort?.key === col.sortKey;
@@ -304,7 +304,7 @@ export function DataTable<T>({
                     <td
                       key={col.key}
                       className={cn(
-                        isCompact ? 'px-3 py-2 text-[13px]' : 'px-4 py-3',
+                        isCompact ? 'px-3 py-2.5 text-sm' : 'px-4 py-3.5 text-sm',
                         'text-foreground',
                         col.numeric && 'text-right tabular-nums',
                         col.hideOnMobile && 'hidden lg:table-cell',

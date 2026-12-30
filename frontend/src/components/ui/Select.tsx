@@ -179,7 +179,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="flex flex-col gap-1.5" ref={rootRef}>
         {label && (
-          <label htmlFor={selectId} className="text-[13px] font-medium leading-tight text-foreground/90">
+          <label htmlFor={selectId} className="text-sm font-medium leading-tight text-foreground/90">
             {label}
           </label>
         )}

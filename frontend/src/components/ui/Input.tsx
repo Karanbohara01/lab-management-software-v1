@@ -24,7 +24,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
-          <label htmlFor={inputId} className="text-[13px] font-medium leading-tight text-foreground/90">
+          <label htmlFor={inputId} className="text-sm font-medium leading-tight text-foreground/90">
             {label}
           </label>
         )}
