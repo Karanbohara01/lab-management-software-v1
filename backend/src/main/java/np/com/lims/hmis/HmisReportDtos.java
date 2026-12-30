@@ -56,6 +56,45 @@ public final class HmisReportDtos {
     ) {
     }
 
+    public record IpdOutcomeSummary(
+            int currentlyAdmitted,
+            int dischargedRecovered,
+            int transferredReferred,
+            int lama,
+            int absconded,
+            int deathUnder48h,
+            int deathOver48h,
+            double bedOccupancyRatePct,
+            double averageLengthOfStayDays,
+            double mortalityRatePct
+    ) {
+    }
+
+    public record LabDepartmentRow(
+            String departmentName,
+            int totalTests,
+            int femalePatients,
+            int malePatients,
+            int totalPatients
+    ) {
+    }
+
+    public record MorbidityRow(
+            String diagnosis,
+            int female,
+            int male,
+            int total
+    ) {
+    }
+
+    public record SpecialtyBreakdownRow(
+            String specialty,
+            int consultations,
+            int proceduresOrSessions,
+            int totalEncounters
+    ) {
+    }
+
     public record MonthlyReportResponse(
             String facilityName,
             String facilityAddress,
@@ -73,7 +112,11 @@ public final class HmisReportDtos {
             List<DiagnosticServiceRow> diagnosticServices,
             List<ImpoverishedCitizenRow> impoverishedCitizenRows,
             List<OrcFchvRow> orcFchvRows,
-            List<ReferralRow> referralRows
+            List<ReferralRow> referralRows,
+            IpdOutcomeSummary ipdOutcomes,
+            List<LabDepartmentRow> labDepartments,
+            List<MorbidityRow> topMorbidity,
+            List<SpecialtyBreakdownRow> specialtyBreakdown
     ) {
     }
 }

@@ -11,9 +11,13 @@ import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.hmis.HmisReportDtos.AgeGenderRow;
 import np.com.lims.hmis.HmisReportDtos.DiagnosticServiceRow;
 import np.com.lims.hmis.HmisReportDtos.ImpoverishedCitizenRow;
+import np.com.lims.hmis.HmisReportDtos.IpdOutcomeSummary;
+import np.com.lims.hmis.HmisReportDtos.LabDepartmentRow;
 import np.com.lims.hmis.HmisReportDtos.MonthlyReportResponse;
+import np.com.lims.hmis.HmisReportDtos.MorbidityRow;
 import np.com.lims.hmis.HmisReportDtos.OrcFchvRow;
 import np.com.lims.hmis.HmisReportDtos.ReferralRow;
+import np.com.lims.hmis.HmisReportDtos.SpecialtyBreakdownRow;
 import np.com.lims.ipd.entity.IpdAdmission;
 import np.com.lims.ipd.entity.IpdBed;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
@@ -24,6 +28,7 @@ import np.com.lims.opd.repository.OpdProcedureOrderRepository;
 import np.com.lims.opd.repository.OpdVisitRepository;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.entity.LabOrder;
+import np.com.lims.order.entity.LabOrderItem;
 import np.com.lims.order.entity.OrderStatus;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
@@ -327,20 +332,149 @@ public class HmisReportService {
                 .map(c -> new OrcFchvRow(c, 0, 0, 0))
                 .toList();
 
-        // 6. Referrals Matrix (auto-counts transferred IPD admissions by gender, editable for others)
+        // 6. Referrals Matrix + IPD Discharge Outcomes & Hospital KPIs (BOR, ALOS, Mortality)
         int refOutIpdF = 0;
         int refOutIpdM = 0;
+        int currentlyAdmitted = 0;
+        int dischargedRecovered = 0;
+        int transferredReferred = 0;
+        int lama = 0;
+        int absconded = 0;
+        int deathUnder48h = 0;
+        int deathOver48h = 0;
         for (IpdAdmission a : admissions) {
-            if ("TRANSFERRED".equalsIgnoreCase(a.getStatus())) {
-                Patient p = a.getPatientId() != null ? patientMap.get(a.getPatientId()) : null;
-                if (isFemale(p, a.getPatientAgeGender())) refOutIpdF++;
-                else refOutIpdM++;
+            String st = a.getStatus() != null ? a.getStatus().toUpperCase() : "";
+            switch (st) {
+                case "ADMITTED" -> currentlyAdmitted++;
+                case "DISCHARGED" -> dischargedRecovered++;
+                case "TRANSFERRED" -> {
+                    transferredReferred++;
+                    Patient p = a.getPatientId() != null ? patientMap.get(a.getPatientId()) : null;
+                    if (isFemale(p, a.getPatientAgeGender())) refOutIpdF++;
+                    else refOutIpdM++;
+                }
+                case "DISCHARGED_ON_REQUEST_LAMA", "LAMA" -> lama++;
+                case "ABSCONDED" -> absconded++;
+                case "DECEASED" -> {
+                    long hours = (a.getAdmissionDate() != null && a.getDischargeDate() != null)
+                            ? ChronoUnit.HOURS.between(a.getAdmissionDate(), a.getDischargeDate())
+                            : 72L;
+                    if (hours < 48L) deathUnder48h++;
+                    else deathOver48h++;
+                }
+                default -> dischargedRecovered++;
             }
         }
+        long periodDays = Math.max(1L, ChronoUnit.DAYS.between(effectiveFrom, effectiveTo) + 1L);
+        double borPct = operationalIpdBeds > 0
+                ? Math.round((totalInpatientDays * 1000.0) / (operationalIpdBeds * periodDays)) / 10.0
+                : 0.0;
+        double alos = totalPatientsAdmitted > 0
+                ? Math.round((totalInpatientDays * 10.0) / totalPatientsAdmitted) / 10.0
+                : 0.0;
+        int totalExits = dischargedRecovered + transferredReferred + lama + absconded + deathUnder48h + deathOver48h;
+        double mortalityPct = totalExits > 0
+                ? Math.round(((deathUnder48h + deathOver48h) * 1000.0) / totalExits) / 10.0
+                : 0.0;
+        IpdOutcomeSummary ipdOutcomes = new IpdOutcomeSummary(
+                currentlyAdmitted, dischargedRecovered, transferredReferred, lama, absconded,
+                deathUnder48h, deathOver48h, borPct, alos, mortalityPct
+        );
+
         List<ReferralRow> referralRows = List.of(
                 new ReferralRow("Female", 0, 0, refOutIpdF, 0),
                 new ReferralRow("Male", 0, 0, refOutIpdM, 0)
         );
+
+        // 7. Pathology & Laboratory Department-Wise HMIS Tally
+        Map<String, int[]> labDeptCounts = new LinkedHashMap<>();
+        Map<String, Set<Long>> labDeptFemaleIds = new HashMap<>();
+        Map<String, Set<Long>> labDeptMaleIds = new HashMap<>();
+        for (LabOrder ord : labOrders) {
+            if (ord.getItems() == null) continue;
+            Patient p = ord.getPatient();
+            boolean fem = isFemale(p, null);
+            Long pid = p != null ? p.getId() : ord.getId();
+            for (LabOrderItem it : ord.getItems()) {
+                String dept = (it.getDepartmentName() != null && !it.getDepartmentName().isBlank())
+                        ? it.getDepartmentName().trim()
+                        : "General Pathology";
+                labDeptCounts.computeIfAbsent(dept, k -> new int[]{0})[0] += Math.max(1, it.getQuantity());
+                if (fem) {
+                    labDeptFemaleIds.computeIfAbsent(dept, k -> new HashSet<>()).add(pid);
+                } else {
+                    labDeptMaleIds.computeIfAbsent(dept, k -> new HashSet<>()).add(pid);
+                }
+            }
+        }
+        List<LabDepartmentRow> labDepartments = labDeptCounts.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue()[0], a.getValue()[0]))
+                .map(e -> {
+                    int f = labDeptFemaleIds.getOrDefault(e.getKey(), Set.of()).size();
+                    int m = labDeptMaleIds.getOrDefault(e.getKey(), Set.of()).size();
+                    return new LabDepartmentRow(e.getKey(), e.getValue()[0], f, m, f + m);
+                })
+                .toList();
+
+        // 8. Top Clinical Morbidity / Diagnosis Tally across OPD, Physio, Dental & Dermatology
+        Map<String, int[]> morbidityMap = new HashMap<>();
+        Map<String, String> morbidityDisplay = new HashMap<>();
+        for (OpdVisit v : opdVisits) {
+            Patient p = v.getPatientId() != null ? patientMap.get(v.getPatientId()) : null;
+            tallyMorbidity(morbidityMap, morbidityDisplay, v.getChiefComplaint(), isFemale(p, v.getPatientAgeGender()));
+        }
+        for (IpdAdmission a : admissions) {
+            Patient p = a.getPatientId() != null ? patientMap.get(a.getPatientId()) : null;
+            tallyMorbidity(morbidityMap, morbidityDisplay, a.getAdmittingDiagnosis(), isFemale(p, a.getPatientAgeGender()));
+        }
+        for (PhysioVisit v : physioVisits) {
+            Patient p = v.getPatientId() != null ? patientMap.get(v.getPatientId()) : null;
+            tallyMorbidity(morbidityMap, morbidityDisplay, v.getDiagnosis(), isFemale(p, v.getPatientAgeGender()));
+        }
+        for (DentalVisit v : dentalVisits) {
+            Patient p = v.getPatientId() != null ? patientMap.get(v.getPatientId()) : null;
+            tallyMorbidity(morbidityMap, morbidityDisplay, v.getDiagnosis(), isFemale(p, v.getPatientAgeGender()));
+        }
+        for (DermVisit v : dermVisits) {
+            Patient p = v.getPatientId() != null ? patientMap.get(v.getPatientId()) : null;
+            tallyMorbidity(morbidityMap, morbidityDisplay, v.getDiagnosis(), isFemale(p, v.getPatientAgeGender()));
+        }
+        List<MorbidityRow> topMorbidity = morbidityMap.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue()[0] + b.getValue()[1], a.getValue()[0] + a.getValue()[1]))
+                .limit(15)
+                .map(e -> new MorbidityRow(
+                        morbidityDisplay.getOrDefault(e.getKey(), e.getKey()),
+                        e.getValue()[0],
+                        e.getValue()[1],
+                        e.getValue()[0] + e.getValue()[1]
+                ))
+                .toList();
+
+        // 9. Specialty Breakdown (for Polyclinics, Physio, Dental, Dermatology, Pathology & Hospitals)
+        List<SpecialtyBreakdownRow> specialtyBreakdown = new ArrayList<>();
+        if (!opdVisits.isEmpty() || !procOrders.isEmpty()) {
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Outpatient (OPD) & Minor Procedures", opdVisits.size(), procOrders.size(), opdVisits.size() + procOrders.size()));
+        }
+        if (!physioVisits.isEmpty() || !physioSessions.isEmpty()) {
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Physiotherapy & Rehabilitation", physioVisits.size(), physioSessions.size(), physioVisits.size() + physioSessions.size()));
+        }
+        if (!dentalVisits.isEmpty() || !dentalSessions.isEmpty()) {
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Dental & Oral Surgery", dentalVisits.size(), dentalSessions.size(), dentalVisits.size() + dentalSessions.size()));
+        }
+        if (!dermVisits.isEmpty() || !dermSessions.isEmpty()) {
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Dermatology & Laser Aesthetics", dermVisits.size(), dermSessions.size(), dermVisits.size() + dermSessions.size()));
+        }
+        if (!labOrders.isEmpty()) {
+            int totalLabTests = labDepartments.stream().mapToInt(LabDepartmentRow::totalTests).sum();
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Pathology & Clinical Laboratory", labOrders.size(), totalLabTests, labOrders.size()));
+        }
+        if (!radOrders.isEmpty()) {
+            int radStudies = radOrders.stream().mapToInt(o -> o.getItems() != null ? o.getItems().size() : 0).sum();
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Radiology & Imaging", radOrders.size(), radStudies, radOrders.size()));
+        }
+        if (totalPatientsAdmitted > 0) {
+            specialtyBreakdown.add(new SpecialtyBreakdownRow("Inpatient (IPD) Admissions", totalPatientsAdmitted, totalInpatientDays, totalPatientsAdmitted));
+        }
 
         String fy = estimateNepaliFiscalYear(effectiveTo);
         return new MonthlyReportResponse(
@@ -360,8 +494,21 @@ public class HmisReportService {
                 diagnosticServices,
                 impoverishedRows,
                 orcRows,
-                referralRows
+                referralRows,
+                ipdOutcomes,
+                labDepartments,
+                topMorbidity,
+                specialtyBreakdown
         );
+    }
+
+    private static void tallyMorbidity(Map<String, int[]> counts, Map<String, String> display, String rawDiag, boolean female) {
+        if (rawDiag == null || rawDiag.isBlank()) return;
+        String clean = rawDiag.trim();
+        if (clean.length() > 80) clean = clean.substring(0, 80).trim();
+        String key = clean.toLowerCase();
+        display.putIfAbsent(key, clean);
+        counts.computeIfAbsent(key, k -> new int[]{0, 0})[female ? 0 : 1]++;
     }
 
     private static void tallyVisit(int[][] matrix, int band, boolean female, boolean isNew, boolean isEr) {

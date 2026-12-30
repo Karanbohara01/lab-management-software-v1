@@ -90,6 +90,52 @@ export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisH
     )
     .join('');
 
+  const labDeptHtml = (report.labDepartments ?? [])
+    .map(
+      (d) => `
+      <tr>
+        <td class="left">${esc(d.departmentName)}</td>
+        <td class="num bold">${d.totalTests}</td>
+        <td class="num">${d.femalePatients}</td>
+        <td class="num">${d.malePatients}</td>
+        <td class="num bold">${d.totalPatients}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const morbidityHtml = (report.topMorbidity ?? [])
+    .map(
+      (m, i) => `
+      <tr>
+        <td class="ctr">${i + 1}</td>
+        <td class="left">${esc(m.diagnosis)}</td>
+        <td class="num">${m.female}</td>
+        <td class="num">${m.male}</td>
+        <td class="num bold">${m.total}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const specialtyHtml = (report.specialtyBreakdown ?? [])
+    .map(
+      (s) => `
+      <tr>
+        <td class="left">${esc(s.specialty)}</td>
+        <td class="num">${s.consultations}</td>
+        <td class="num">${s.proceduresOrSessions}</td>
+        <td class="num bold">${s.totalEncounters}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const ipd = report.ipdOutcomes;
+  const hasAnnex = Boolean(
+    (ipd && (report.totalPatientsAdmitted > 0 || ipd.currentlyAdmitted > 0)) ||
+      (report.labDepartments && report.labDepartments.length > 0) ||
+      (report.topMorbidity && report.topMorbidity.length > 0) ||
+      (report.specialtyBreakdown && report.specialtyBreakdown.length > 0),
+  );
+
   const html = `<!doctype html>
 <html>
 <head>
@@ -273,6 +319,99 @@ export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisH
       </table>
     </div>
   </div>
+
+  ${
+    hasAnnex
+      ? `
+  <div style="page-break-before: always; margin-top: 10px;">
+    <table>
+      <tr><td class="blu title">HMIS 9.4 — Statutory Annexes (IPD Outcomes, Lab Departments, Morbidity &amp; Specialties)</td></tr>
+      <tr><td class="blu facility">${esc(report.facilityName)} · ${esc(meta.facilityType || report.facilityType)} · Period: ${esc(report.fromDate)} to ${esc(report.toDate)} (FY ${esc(report.fiscalYear)})</td></tr>
+    </table>
+
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${
+          ipd
+            ? `
+        <table>
+          <tr><th colspan="4" class="pch">Annex B: IPD Discharge Outcomes &amp; Hospital Performance Indicators</th></tr>
+          <tr>
+            <td class="ylw left">Bed Occupancy Rate (BOR)</td><td class="num bold">${ipd.bedOccupancyRatePct}%</td>
+            <td class="ylw left">Avg. Length of Stay (ALOS)</td><td class="num bold">${ipd.averageLengthOfStayDays} days</td>
+          </tr>
+          <tr>
+            <td class="ylw left">Recovered / Discharged</td><td class="num">${ipd.dischargedRecovered}</td>
+            <td class="ylw left">Referred / Transferred</td><td class="num">${ipd.transferredReferred}</td>
+          </tr>
+          <tr>
+            <td class="ylw left">LAMA</td><td class="num">${ipd.lama}</td>
+            <td class="ylw left">Absconded</td><td class="num">${ipd.absconded}</td>
+          </tr>
+          <tr>
+            <td class="ylw left">Death (&lt; 48 hrs)</td><td class="num">${ipd.deathUnder48h}</td>
+            <td class="ylw left">Death (&ge; 48 hrs) · Mortality ${ipd.mortalityRatePct}%</td><td class="num">${ipd.deathOver48h}</td>
+          </tr>
+        </table>`
+            : ''
+        }
+
+        ${
+          specialtyHtml
+            ? `
+        <table>
+          <tr><th colspan="4" class="pch">Specialty &amp; Department Service Volume</th></tr>
+          <tr>
+            <th class="pch left" style="width:46%">Specialty / Department</th>
+            <th class="pch">Visits / Orders</th>
+            <th class="pch">Procedures / Tests</th>
+            <th class="pch">Total</th>
+          </tr>
+          ${specialtyHtml}
+        </table>`
+            : ''
+        }
+
+        ${
+          labDeptHtml
+            ? `
+        <table>
+          <tr><th colspan="5" class="pch">Annex C: Pathology &amp; Laboratory Department-Wise HMIS Tally</th></tr>
+          <tr>
+            <th class="pch left" style="width:40%">Department</th>
+            <th class="pch">Tests</th>
+            <th class="pch">Female</th>
+            <th class="pch">Male</th>
+            <th class="pch">Patients</th>
+          </tr>
+          ${labDeptHtml}
+        </table>`
+            : ''
+        }
+      </div>
+
+      <div>
+        ${
+          morbidityHtml
+            ? `
+        <table>
+          <tr><th colspan="5" class="pch">Annex D: Top Clinical Morbidity / Diagnoses (Female × Male)</th></tr>
+          <tr>
+            <th class="pch" style="width:8%">#</th>
+            <th class="pch left">Diagnosis / Condition</th>
+            <th class="pch" style="width:14%">Female</th>
+            <th class="pch" style="width:14%">Male</th>
+            <th class="pch" style="width:14%">Total</th>
+          </tr>
+          ${morbidityHtml}
+        </table>`
+            : ''
+        }
+      </div>
+    </div>
+  </div>`
+      : ''
+  }
 </body>
 </html>`;
 
@@ -317,6 +456,37 @@ export function exportHmisCsv(report: HmisMonthlyReport, meta: HmisHeaderOverrid
   lines.push(['Referrals', 'Referral In', 'Referred Out OPD', 'Referred Out IPD', 'Referred Out Emergency'].map(q).join(','));
   for (const r of report.referralRows) {
     lines.push([r.gender, r.referralIn, r.referredOutOpd, r.referredOutIpd, r.referredOutEmergency].map(q).join(','));
+  }
+
+  if (report.ipdOutcomes) {
+    const o = report.ipdOutcomes;
+    lines.push('');
+    lines.push(['IPD Outcomes & KPIs', 'BOR %', 'ALOS (days)', 'Mortality %', 'Discharged', 'Referred', 'LAMA', 'Absconded', 'Death <48h', 'Death >=48h'].map(q).join(','));
+    lines.push(['Summary', o.bedOccupancyRatePct, o.averageLengthOfStayDays, o.mortalityRatePct, o.dischargedRecovered, o.transferredReferred, o.lama, o.absconded, o.deathUnder48h, o.deathOver48h].map(q).join(','));
+  }
+
+  if (report.labDepartments && report.labDepartments.length > 0) {
+    lines.push('');
+    lines.push(['Pathology Lab Department', 'Total Tests', 'Female Patients', 'Male Patients', 'Total Patients'].map(q).join(','));
+    for (const d of report.labDepartments) {
+      lines.push([d.departmentName, d.totalTests, d.femalePatients, d.malePatients, d.totalPatients].map(q).join(','));
+    }
+  }
+
+  if (report.topMorbidity && report.topMorbidity.length > 0) {
+    lines.push('');
+    lines.push(['Top Clinical Morbidity / Diagnosis', 'Female', 'Male', 'Total'].map(q).join(','));
+    for (const m of report.topMorbidity) {
+      lines.push([m.diagnosis, m.female, m.male, m.total].map(q).join(','));
+    }
+  }
+
+  if (report.specialtyBreakdown && report.specialtyBreakdown.length > 0) {
+    lines.push('');
+    lines.push(['Specialty / Department', 'Consultations / Orders', 'Procedures / Sessions / Tests', 'Total'].map(q).join(','));
+    for (const s of report.specialtyBreakdown) {
+      lines.push([s.specialty, s.consultations, s.proceduresOrSessions, s.totalEncounters].map(q).join(','));
+    }
   }
 
   const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });

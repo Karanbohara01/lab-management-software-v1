@@ -52,6 +52,7 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     long countByOrderedAtGreaterThanEqual(java.time.Instant from);
 
+    @EntityGraph(attributePaths = {"patient", "items"})
     List<LabOrder> findByOrderedAtBetween(java.time.Instant from, java.time.Instant to);
 
     @Query("""

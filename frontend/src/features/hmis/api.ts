@@ -38,6 +38,41 @@ export interface HmisReferralRow {
   referredOutEmergency: number;
 }
 
+export interface HmisIpdOutcomeSummary {
+  currentlyAdmitted: number;
+  dischargedRecovered: number;
+  transferredReferred: number;
+  lama: number;
+  absconded: number;
+  deathUnder48h: number;
+  deathOver48h: number;
+  bedOccupancyRatePct: number;
+  averageLengthOfStayDays: number;
+  mortalityRatePct: number;
+}
+
+export interface HmisLabDepartmentRow {
+  departmentName: string;
+  totalTests: number;
+  femalePatients: number;
+  malePatients: number;
+  totalPatients: number;
+}
+
+export interface HmisMorbidityRow {
+  diagnosis: string;
+  female: number;
+  male: number;
+  total: number;
+}
+
+export interface HmisSpecialtyBreakdownRow {
+  specialty: string;
+  consultations: number;
+  proceduresOrSessions: number;
+  totalEncounters: number;
+}
+
 export interface HmisMonthlyReport {
   facilityName: string;
   facilityAddress: string;
@@ -56,6 +91,10 @@ export interface HmisMonthlyReport {
   impoverishedCitizenRows: HmisImpoverishedCitizenRow[];
   orcFchvRows: HmisOrcFchvRow[];
   referralRows: HmisReferralRow[];
+  ipdOutcomes?: HmisIpdOutcomeSummary | null;
+  labDepartments?: HmisLabDepartmentRow[];
+  topMorbidity?: HmisMorbidityRow[];
+  specialtyBreakdown?: HmisSpecialtyBreakdownRow[];
 }
 
 export const hmisApi = {
