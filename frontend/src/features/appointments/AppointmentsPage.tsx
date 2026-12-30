@@ -872,6 +872,18 @@ export function AppointmentsPage() {
                   </div>
                 )}
 
+                {peekDetailQ.data.queuedVisitNumber && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/5 p-3">
+                    <div className="flex items-center gap-2 text-xs font-medium text-success">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+                      <span>
+                        {t('Already in {dept} queue', { dept: peekDetailQ.data.queuedDepartment ?? 'clinical' })} ·{' '}
+                        <span className="font-mono font-semibold">{peekDetailQ.data.queuedVisitNumber}</span>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {peekDetailQ.data.cancelReason && (
                   <div className="rounded-lg border border-danger/30 bg-danger/5 p-3">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-danger">
@@ -903,7 +915,21 @@ export function AppointmentsPage() {
                     {t('Check in now')}
                   </Button>
                 )}
-                {canWrite &&
+                {peekDetailQ.data.queuedVisitNumber && peekDetailQ.data.queuedRoute ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      const route = peekDetailQ.data!.queuedRoute!;
+                      setPeekId(null);
+                      navigate(route);
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                    {t('Open Queue ({visit})', { visit: peekDetailQ.data.queuedVisitNumber })}
+                  </Button>
+                ) : (
+                  canWrite &&
                   canSendToQueue &&
                   (peekDetailQ.data.status === 'CHECKED_IN' || peekDetailQ.data.status === 'SCHEDULED') && (
                     <Button
@@ -938,7 +964,8 @@ export function AppointmentsPage() {
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                       {t(primaryQueueLabel)}
                     </Button>
-                  )}
+                  )
+                )}
                 {hasDental && !canSendToQueue && (
                   <Button size="sm" variant="secondary" onClick={() => navigate('/app/dental')}>
                     {t('Open Dental Desk')}

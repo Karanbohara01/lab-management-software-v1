@@ -58,6 +58,9 @@ export interface AppointmentDetail {
   convertedOrderId: number | null;
   convertedOrderNumber: string | null;
   items: AppointmentTestLine[];
+  queuedDepartment?: string | null;
+  queuedVisitNumber?: string | null;
+  queuedRoute?: string | null;
 }
 
 export interface SaveAppointmentPayload {

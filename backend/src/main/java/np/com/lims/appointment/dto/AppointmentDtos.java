@@ -126,9 +126,16 @@ public final class AppointmentDtos {
             Instant convertedAt,
             Long convertedOrderId,
             String convertedOrderNumber,
-            List<TestLine> items
+            List<TestLine> items,
+            String queuedDepartment,
+            String queuedVisitNumber,
+            String queuedRoute
     ) {
         public static Detail from(Appointment a) {
+            return from(a, null, null, null);
+        }
+
+        public static Detail from(Appointment a, String queuedDepartment, String queuedVisitNumber, String queuedRoute) {
             return new Detail(
                     a.getId(), a.getAppointmentNumber(), a.getPatient().getId(),
                     PatientPrivacy.displayName(a.getPatient()), a.getPatient().getMrn(),
@@ -141,7 +148,8 @@ public final class AppointmentDtos {
                     a.getConvertedAt(),
                     a.getConvertedOrder() == null ? null : a.getConvertedOrder().getId(),
                     a.getConvertedOrder() == null ? null : a.getConvertedOrder().getOrderNumber(),
-                    a.getItems().stream().map(TestLine::from).toList());
+                    a.getItems().stream().map(TestLine::from).toList(),
+                    queuedDepartment, queuedVisitNumber, queuedRoute);
         }
     }
 }

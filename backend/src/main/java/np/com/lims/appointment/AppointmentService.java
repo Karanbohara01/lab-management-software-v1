@@ -160,7 +160,8 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public Detail get(Long id) {
-        return Detail.from(guardDoctorScope(load(id)));
+        Appointment a = guardDoctorScope(load(id));
+        return toEnrichedDetail(a);
     }
 
     @Transactional
@@ -205,10 +206,56 @@ public class AppointmentService {
     public Detail checkIn(Long id) {
         Appointment appointment = load(id);
         appointment.checkIn();
-        dispatchToDepartmentQueue(appointment, null);
+        Map<String, Object> q = dispatchToDepartmentQueue(appointment, null);
+        Detail detail = q != null
+                ? Detail.from(appointment, (String) q.get("department"), (String) q.get("visitNumber"), (String) q.get("route"))
+                : Detail.from(appointment);
         auditService.record(MODULE, "CHECK_IN", "Appointment", id,
-                "Checked in " + appointment.getAppointmentNumber(), null, Detail.from(appointment));
-        return Detail.from(appointment);
+                "Checked in " + appointment.getAppointmentNumber(), null, detail);
+        return detail;
+    }
+
+    private Detail toEnrichedDetail(Appointment a) {
+        String dept = resolveQueueDepartment(a, null);
+        if (dept == null || a.getPatient() == null) {
+            return Detail.from(a);
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate schedDate = a.getScheduledAt() != null
+                ? a.getScheduledAt().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                : today;
+        Long pid = a.getPatient().getId();
+        return switch (dept) {
+            case "PHYSIOTHERAPY" -> physioVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(pid)
+                    .stream()
+                    .filter(v -> (today.equals(v.getVisitDate()) || schedDate.equals(v.getVisitDate()))
+                            && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                    .findFirst()
+                    .map(v -> Detail.from(a, "PHYSIOTHERAPY", v.getVisitNumber(), "/app/physiotherapy"))
+                    .orElseGet(() -> Detail.from(a));
+            case "DENTAL" -> dentalVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(pid)
+                    .stream()
+                    .filter(v -> (today.equals(v.getVisitDate()) || schedDate.equals(v.getVisitDate()))
+                            && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                    .findFirst()
+                    .map(v -> Detail.from(a, "DENTAL", v.getVisitNumber(), "/app/dental"))
+                    .orElseGet(() -> Detail.from(a));
+            case "DERMATOLOGY" -> dermVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(pid)
+                    .stream()
+                    .filter(v -> (today.equals(v.getVisitDate()) || schedDate.equals(v.getVisitDate()))
+                            && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                    .findFirst()
+                    .map(v -> Detail.from(a, "DERMATOLOGY", v.getVisitNumber(), "/app/dermatology"))
+                    .orElseGet(() -> Detail.from(a));
+            case "OPD" -> opdVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(pid)
+                    .stream()
+                    .filter(v -> (today.equals(v.getVisitDate()) || schedDate.equals(v.getVisitDate()))
+                            && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                    .findFirst()
+                    .map(v -> Detail.from(a, "OPD", v.getVisitNumber(), "/app/opd"))
+                    .orElseGet(() -> Detail.from(a));
+            default -> Detail.from(a);
+        };
     }
 
     /**
@@ -263,7 +310,7 @@ public class AppointmentService {
                         .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
                         .findFirst().orElse(null);
                 if (existing != null) {
-                    yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", existing.getVisitNumber(), "route", "/app/physio", "alreadyQueued", true);
+                    yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", existing.getVisitNumber(), "route", "/app/physiotherapy", "alreadyQueued", true);
                 }
                 PhysioVisit v = new PhysioVisit();
                 v.setVisitNumber("PHYS-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("PHYSIO_VISIT")));
@@ -286,7 +333,7 @@ public class AppointmentService {
                 v.setPaidAmount(BigDecimal.ZERO);
                 v.setPaymentStatus("UNPAID");
                 physioVisitRepository.save(v);
-                yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", v.getVisitNumber(), "route", "/app/physio", "alreadyQueued", false);
+                yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", v.getVisitNumber(), "route", "/app/physiotherapy", "alreadyQueued", false);
             }
             case "DENTAL" -> {
                 DentalVisit existing = dentalVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(p.getId())
