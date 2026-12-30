@@ -74,7 +74,10 @@ export function TaxDocumentFrame({
   className,
 }: TaxDocumentFrameProps) {
   return (
-    <div className={cn('relative bg-white text-black', className)}>
+    <div
+      style={{ colorScheme: 'light', backgroundColor: '#ffffff', color: '#000000' }}
+      className={cn('relative bg-white text-black', className)}
+    >
       <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
       <div className="p-6">
         {watermark && (
