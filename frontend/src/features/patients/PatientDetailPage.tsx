@@ -19,6 +19,7 @@ import { ApiError } from '@/types/api';
 import { patientsApi } from './api';
 import { Alert } from '@/components/ui/Alert';
 import { PatientCard } from './PatientCard';
+import { printPatientIdCard } from './patientIdCardPrint';
 import { MergePatientModal } from './MergePatientModal';
 import { PatientOrdersTab } from './PatientOrdersTab';
 import { PatientResultsTab } from './PatientResultsTab';
@@ -119,7 +120,7 @@ export function PatientDetailPage() {
   const navigate = useNavigateFrom();
   const { back } = useBackTarget();
   const { hasPermission } = useAuth();
-  const { hasOpd, hasIpd, hasDermatology, hasDental, hasPhysio, hasRadiology, hasPharmacy } = useModuleAccess();
+  const { hasOpd, hasIpd, hasDermatology, hasDental, hasPhysio, hasRadiology, hasPharmacy, hasPathology } = useModuleAccess();
   const toast = useToast();
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
@@ -287,7 +288,15 @@ export function PatientDetailPage() {
               <Printer className="h-3.5 w-3.5" aria-hidden />
               {t('Print All')}
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => window.print()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void printPatientIdCard(patient, {
+                  facilityBadge: hasIpd ? 'HOSPITAL' : hasDental ? 'DENTAL' : hasDermatology ? 'DERMATOLOGY' : hasPhysio ? 'PHYSIO' : hasPathology ? 'LABORATORY' : 'CLINIC',
+                })
+              }
+            >
               <Printer className="h-3.5 w-3.5" aria-hidden />
               {t('Patient card')}
             </Button>
