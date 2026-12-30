@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Combobox, type ComboboxOption } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
@@ -563,65 +562,58 @@ export function SpecialtyPathologyPanel({
             </Button>
           }
         />
-        <CardBody className="p-0 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2 text-left">Case #</th>
-                <th className="px-4 py-2 text-left">Patient</th>
-                <th className="px-4 py-2 text-left">{isIhc ? 'Panel & Specimen / Block' : 'Assay & Specimen'}</th>
-                <th className="px-4 py-2 text-left">{isIhc ? 'Markers' : 'Targets'}</th>
-                <th className="px-4 py-2 text-left">Diagnosis / Impression</th>
-                <th className="px-4 py-2 text-center">Status</th>
-                <th className="px-4 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {reports.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
-                    <div className="flex flex-col items-center gap-2">
-                      <HeaderIcon className="h-8 w-8 text-muted/50" />
-                      <div>
-                        No {isIhc ? 'IHC' : 'Molecular Pathology'} cases yet. Click{' '}
-                        <strong>{isIhc ? 'New IHC Case' : 'New Molecular Case'}</strong> to create one using clinical presets.
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                reports.map((r) => {
+        <CardBody className="p-0">
+          {reports.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-muted">
+              <div className="flex flex-col items-center gap-2">
+                <HeaderIcon className="h-8 w-8 text-muted/50" />
+                <div>
+                  No {isIhc ? 'IHC' : 'Molecular Pathology'} cases yet. Click{' '}
+                  <strong>{isIhc ? 'New IHC Case' : 'New Molecular Case'}</strong> to create one using clinical presets.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile & Tablet Stacked Cards */}
+              <div className="divide-y divide-border/70 lg:hidden">
+                {reports.map((r) => {
                   const rowCount = parseJsonArray<unknown>(r.markersJson).length;
                   return (
-                    <tr key={r.id}>
-                      <td className="px-4 py-2">
-                        <div className="font-mono text-xs font-semibold text-primary">{r.caseNumber}</div>
-                        {r.receiptDate && (
-                          <div className="text-[11px] text-muted">{adToBs(r.receiptDate)?.formatted ?? r.receiptDate}</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-2">
-                        <div className="font-medium">{r.patientName}</div>
-                        <div className="text-xs text-muted">
-                          {r.patientAgeSex || '—'}
-                          {r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}
+                    <div key={r.id} className="space-y-2 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-primary whitespace-nowrap">{r.caseNumber}</span>
+                            {r.receiptDate && (
+                              <span className="font-mono text-[11px] text-muted whitespace-nowrap">
+                                {adToBs(r.receiptDate)?.formatted ?? r.receiptDate}
+                              </span>
+                            )}
+                            <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground whitespace-nowrap">
+                              {rowCount} {isIhc ? 'antibodies' : 'targets'}
+                            </span>
+                          </div>
+                          <div className="mt-1 font-semibold text-foreground">{r.patientName}</div>
+                          <div className="text-xs text-muted">
+                            {r.patientAgeSex || '—'}
+                            {r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}
+                          </div>
                         </div>
-                      </td>
-                      <td className="px-4 py-2 text-xs">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                          <span className={`h-1.5 w-1.5 rounded-full ${r.status === 'FINALIZED' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          {r.status}
+                        </span>
+                      </div>
+                      <div className="text-xs">
                         <div className="font-medium text-foreground">{r.panelName || r.specimenType}</div>
                         <div className="text-muted">
                           {r.specimenType}
                           {r.blockId ? ` · Block: ${r.blockId}` : ''}
                         </div>
-                      </td>
-                      <td className="px-4 py-2 text-xs">
-                        <Badge tone="info">{rowCount} {isIhc ? 'antibodies' : 'targets'}</Badge>
-                      </td>
-                      <td className="px-4 py-2 text-xs max-w-xs truncate">{r.impression}</td>
-                      <td className="px-4 py-2 text-center">
-                        <Badge tone={r.status === 'FINALIZED' ? 'success' : 'warning'}>{r.status}</Badge>
-                      </td>
-                      <td className="px-4 py-2 text-right space-x-1 whitespace-nowrap">
+                        {r.impression && <div className="mt-1 line-clamp-2 text-muted">{r.impression}</div>}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
                         <Button size="sm" variant="secondary" onClick={() => setPrintReport(r)}>
                           <ExternalLink className="h-3.5 w-3.5" /> View / Print
                         </Button>
@@ -639,13 +631,126 @@ export function SpecialtyPathologyPanel({
                             <Pencil className="h-3.5 w-3.5" /> Amend
                           </Button>
                         )}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
-                })
-              )}
-            </tbody>
-          </table>
+                })}
+              </div>
+
+              {/* Balanced Zero-Overflow Desktop Table */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="w-full table-fixed text-sm">
+                  <thead className="border-b border-border/70 bg-surface-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    <tr>
+                      <th className="w-[12%] px-3.5 py-2.5 text-left">Case #</th>
+                      <th className="w-[17%] px-3 py-2.5 text-left">Patient</th>
+                      <th className="w-[26%] px-3 py-2.5 text-left">{isIhc ? 'Panel & Specimen / Block' : 'Assay & Specimen'}</th>
+                      <th className="w-[21%] px-3 py-2.5 text-left">Diagnosis / Impression</th>
+                      <th className="w-[9%] px-2 py-2.5 text-center">Status</th>
+                      <th className="w-[15%] px-3.5 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {reports.map((r) => {
+                      const rowCount = parseJsonArray<unknown>(r.markersJson).length;
+                      return (
+                        <tr key={r.id} className="hover:bg-surface-muted/35">
+                          <td className="px-3.5 py-3 align-top">
+                            <div className="font-mono text-xs font-bold text-primary whitespace-nowrap">{r.caseNumber}</div>
+                            {r.receiptDate && (
+                              <div className="mt-0.5 font-mono text-[11px] text-muted whitespace-nowrap">
+                                {adToBs(r.receiptDate)?.formatted ?? r.receiptDate}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 align-top">
+                            <div className="font-semibold text-foreground truncate" title={r.patientName}>
+                              {r.patientName}
+                            </div>
+                            <div className="mt-0.5 text-xs text-muted truncate" title={`${r.patientAgeSex || ''}${r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}`}>
+                              {r.patientAgeSex || '—'}
+                              {r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 align-top text-xs">
+                            <div className="font-semibold text-foreground leading-snug line-clamp-2" title={r.panelName || r.specimenType}>
+                              {r.panelName || r.specimenType}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted">
+                              <span className="truncate">
+                                {r.specimenType}
+                                {r.blockId ? ` · Block: ${r.blockId}` : ''}
+                              </span>
+                              <span className="shrink-0 rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                                {rowCount} {isIhc ? 'antibodies' : 'targets'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 align-top text-xs text-muted">
+                            <div className="line-clamp-2 leading-relaxed" title={r.impression || ''}>
+                              {r.impression || '—'}
+                            </div>
+                          </td>
+                          <td className="px-2 py-3 align-top text-center">
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground whitespace-nowrap">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  r.status === 'FINALIZED' ? 'bg-emerald-500' : 'bg-amber-500'
+                                }`}
+                              />
+                              {r.status === 'FINALIZED' ? 'Final' : 'Draft'}
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-3 align-top text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 px-2 text-[11px]"
+                                onClick={() => setPrintReport(r)}
+                                title="View / Print A4 Report"
+                              >
+                                <ExternalLink className="h-3 w-3" /> Print
+                              </Button>
+                              {r.status !== 'FINALIZED' ? (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 w-7 p-0"
+                                    onClick={() => openEditModal(r)}
+                                    title="Edit Case"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    className="h-7 px-2 text-[11px]"
+                                    onClick={() => setFinalizeTarget(r)}
+                                  >
+                                    Finalize
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-[11px]"
+                                  onClick={() => openEditModal(r)}
+                                >
+                                  <Pencil className="h-3 w-3" /> Amend
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </CardBody>
       </Card>
 

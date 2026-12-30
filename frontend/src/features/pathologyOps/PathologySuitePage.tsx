@@ -530,16 +530,16 @@ export function PathologySuitePage() {
       />
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-border pb-2.5">
         {(
           [
-            { key: 'analyzers', label: 'Analyzer Bridge (LIS)', icon: Cpu },
+            { key: 'analyzers', label: 'LIS Analyzers', icon: Cpu },
             { key: 'home-collection', label: 'Home Collection', icon: Home },
             { key: 'outsource', label: 'Outsourcing & B2B', icon: Truck },
-            { key: 'whatsapp', label: 'WhatsApp Reports', icon: MessageCircle },
-            { key: 'histopathology', label: 'Histopathology & Cytology', icon: Microscope },
-            { key: 'ihc', label: 'IHC (Immunohistochemistry)', icon: FlaskConical },
-            { key: 'molecular', label: 'Molecular Pathology', icon: Dna },
+            { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+            { key: 'histopathology', label: 'Histopathology', icon: Microscope },
+            { key: 'ihc', label: 'IHC', icon: FlaskConical },
+            { key: 'molecular', label: 'Molecular', icon: Dna },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -553,13 +553,13 @@ export function PathologySuitePage() {
               key={item.key}
               to={`/app/pathology/${item.key}`}
               aria-current={active ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted hover:bg-surface-muted hover:text-foreground'
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5 shrink-0" />
               {item.label}
             </Link>
           );
