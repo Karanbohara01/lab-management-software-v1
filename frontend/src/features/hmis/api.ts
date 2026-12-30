@@ -180,6 +180,13 @@ export const hmisApi = {
 
   testDhis2: () => httpClient.post<Dhis2TestResponse>('/hmis/dhis2/test').then((r) => r.data),
 
+  fetchDhis2Metadata: (dataSetUid?: string) =>
+    httpClient
+      .get<Record<string, unknown>>('/hmis/dhis2/metadata', {
+        params: dataSetUid ? { dataSetUid } : undefined,
+      })
+      .then((r) => r.data),
+
   previewDhis2Payload: (req: {
     periodCode: string;
     fromDate: string;

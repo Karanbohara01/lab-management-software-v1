@@ -98,8 +98,12 @@ export function HmisDhis2Panel({ report, defaultPeriodCode }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [loadingMeta, setLoadingMeta] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [testResult, setTestResult] = useState<Dhis2TestResponse | null>(null);
+  const [dhis2Elements, setDhis2Elements] = useState<
+    { id: string; displayName: string; code?: string; combos: { id: string; displayName: string }[] }[]
+  >([]);
 
   const [enabled, setEnabled] = useState(false);
   const [baseUrl, setBaseUrl] = useState('https://hmis.gov.np/hmis');
@@ -182,6 +186,40 @@ export function HmisDhis2Panel({ report, defaultPeriodCode }: Props) {
       toast.error(err instanceof ApiError ? err.message : 'Connection test failed');
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleLoadMetadata = async () => {
+    setLoadingMeta(true);
+    try {
+      const raw = await hmisApi.fetchDhis2Metadata(dataSetUid || undefined);
+      const list = Array.isArray((raw as { dataSetElements?: unknown[] }).dataSetElements)
+        ? ((raw as { dataSetElements: Record<string, unknown>[] }).dataSetElements ?? [])
+        : [];
+      const parsed = list
+        .map((entry) => {
+          const de = (entry.dataElement ?? {}) as Record<string, unknown>;
+          const cc = (de.categoryCombo ?? {}) as Record<string, unknown>;
+          const cocs = Array.isArray(cc.categoryOptionCombos)
+            ? (cc.categoryOptionCombos as Record<string, unknown>[]).map((c) => ({
+                id: String(c.id ?? ''),
+                displayName: String(c.displayName ?? ''),
+              }))
+            : [];
+          return {
+            id: String(de.id ?? ''),
+            displayName: String(de.displayName ?? ''),
+            code: de.code ? String(de.code) : undefined,
+            combos: cocs,
+          };
+        })
+        .filter((x) => x.id);
+      setDhis2Elements(parsed);
+      toast.success(`Loaded ${parsed.length} official DHIS2 DataElements from dataset`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load dataset metadata from DHIS2');
+    } finally {
+      setLoadingMeta(false);
     }
   };
 
@@ -407,10 +445,22 @@ export function HmisDhis2Panel({ report, defaultPeriodCode }: Props) {
               Map each auto-computed metric to its official DHIS2 DataElement UID (and optional CategoryOptionCombo UID), then click Save Settings above.
             </div>
           </div>
-          <Button size="sm" variant="secondary" onClick={() => void handleSave()} loading={saving} className="gap-1.5">
-            <Save className="h-3.5 w-3.5" />
-            Save Mappings
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleLoadMetadata()}
+              loading={loadingMeta}
+              className="gap-1.5"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Load Official UIDs from DHIS2
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void handleSave()} loading={saving} className="gap-1.5">
+              <Save className="h-3.5 w-3.5" />
+              Save Mappings
+            </Button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -432,22 +482,58 @@ export function HmisDhis2Panel({ report, defaultPeriodCode }: Props) {
                     {metricValues[spec.key] ?? 0}
                   </td>
                   <td className="px-3 py-1.5">
-                    <input
-                      type="text"
-                      placeholder="e.g. f7n9E0hX8qk"
-                      value={mappings[spec.key]?.dataElement ?? ''}
-                      onChange={(e) => updateMapping(spec.key, 'dataElement', e.target.value)}
-                      className="w-44 rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
-                    />
+                    {dhis2Elements.length > 0 ? (
+                      <select
+                        value={mappings[spec.key]?.dataElement ?? ''}
+                        onChange={(e) => updateMapping(spec.key, 'dataElement', e.target.value)}
+                        className="w-60 rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="">— Select DHIS2 DataElement —</option>
+                        {dhis2Elements.map((el) => (
+                          <option key={el.id} value={el.id}>
+                            {el.displayName} ({el.id})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="e.g. f7n9E0hX8qk"
+                        value={mappings[spec.key]?.dataElement ?? ''}
+                        onChange={(e) => updateMapping(spec.key, 'dataElement', e.target.value)}
+                        className="w-44 rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
+                      />
+                    )}
                   </td>
                   <td className="px-3 py-1.5">
-                    <input
-                      type="text"
-                      placeholder="default"
-                      value={mappings[spec.key]?.categoryOptionCombo ?? ''}
-                      onChange={(e) => updateMapping(spec.key, 'categoryOptionCombo', e.target.value)}
-                      className="w-44 rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
-                    />
+                    {(() => {
+                      const matchedEl = dhis2Elements.find((el) => el.id === mappings[spec.key]?.dataElement);
+                      if (matchedEl && matchedEl.combos.length > 0) {
+                        return (
+                          <select
+                            value={mappings[spec.key]?.categoryOptionCombo ?? ''}
+                            onChange={(e) => updateMapping(spec.key, 'categoryOptionCombo', e.target.value)}
+                            className="w-48 rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                          >
+                            <option value="">default</option>
+                            {matchedEl.combos.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.displayName} ({c.id})
+                              </option>
+                            ))}
+                          </select>
+                        );
+                      }
+                      return (
+                        <input
+                          type="text"
+                          placeholder="default"
+                          value={mappings[spec.key]?.categoryOptionCombo ?? ''}
+                          onChange={(e) => updateMapping(spec.key, 'categoryOptionCombo', e.target.value)}
+                          className="w-44 rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
+                        />
+                      );
+                    })()}
                   </td>
                 </tr>
               ))}

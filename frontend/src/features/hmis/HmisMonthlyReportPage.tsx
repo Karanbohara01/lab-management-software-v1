@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  ArrowRight,
   BedDouble,
+  Building2,
+  ChevronDown,
+  ChevronUp,
   CloudUpload,
   Download,
   FileSpreadsheet,
@@ -90,6 +94,7 @@ export function HmisMonthlyReportPage() {
   const [report, setReport] = useState<HmisMonthlyReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [meta, setMeta] = useState<HmisHeaderOverrides>(loadSavedMeta);
+  const [showFacilityPanel, setShowFacilityPanel] = useState(false);
 
   const updateMeta = <K extends keyof HmisHeaderOverrides>(key: K, value: HmisHeaderOverrides[K]) => {
     setMeta((prev) => {
@@ -128,7 +133,7 @@ export function HmisMonthlyReportPage() {
       min={0}
       value={val}
       onChange={(e) => onChange(Math.max(0, parseInt(e.target.value || '0', 10) || 0))}
-      className="w-16 rounded border border-transparent bg-transparent px-1.5 py-1 text-right font-mono text-xs text-foreground hover:border-border focus:border-primary focus:bg-surface focus:outline-none tabular-nums"
+      className="w-16 rounded-md border border-border/50 bg-surface-muted/25 px-2 py-1 text-right font-mono text-xs text-foreground transition hover:border-border focus:border-primary focus:bg-surface focus:outline-none tabular-nums"
     />
   );
 
@@ -221,9 +226,71 @@ export function HmisMonthlyReportPage() {
         </div>
       </div>
 
-      {/* Period, BS Month Picker & Facility Classification */}
-      <Card className="p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* Guided 3-Step Monthly HMIS Close Strip */}
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('cover')}
+          className={`group flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
+            activeTab === 'cover'
+              ? 'border-primary/40 bg-surface'
+              : 'border-border bg-surface hover:border-primary/30 hover:bg-surface-muted/40'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-border bg-surface-muted font-mono text-[10px] text-foreground">1</span>
+              Verify Live Counts
+            </div>
+            <div className="mt-0.5 text-xs text-muted truncate">
+              Auto-tallied from OPD, IPD, Lab, Radiology &amp; Specialties
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted group-hover:text-primary" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowFacilityPanel((v) => !v)}
+          className="group flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5 text-left transition hover:border-primary/30 hover:bg-surface-muted/40 cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-border bg-surface-muted font-mono text-[10px] text-foreground">2</span>
+              Facility &amp; Manual Entries
+            </div>
+            <div className="mt-0.5 text-xs text-muted truncate">
+              {meta.hfCode ? `HF ${meta.hfCode}` : 'Set Palika, HF Code & Signatories'} · Edit any cell inline
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted group-hover:text-primary" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('dhis2')}
+          className={`group flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
+            activeTab === 'dhis2'
+              ? 'border-primary/40 bg-surface'
+              : 'border-border bg-surface hover:border-primary/30 hover:bg-surface-muted/40'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-border bg-surface-muted font-mono text-[10px] text-foreground">3</span>
+              Print A4 or Push to DHIS2
+            </div>
+            <div className="mt-0.5 text-xs text-muted truncate">
+              Submit directly to hmis.gov.np or export PDF / CSV
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted group-hover:text-primary" />
+        </button>
+      </div>
+
+      {/* Compact Period Bar + Collapsible Facility & Signatories Panel */}
+      <Card className="p-3.5 space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
           <Select
             label="Nepali BS Month"
             value={bsMonth}
@@ -262,19 +329,65 @@ export function HmisMonthlyReportPage() {
             onChange={(e) => updateMeta('facilityType', e.target.value)}
             options={NEPAL_FACILITY_TYPES}
           />
-          <Input
-            label="Reporting To (Palika / RM)"
-            placeholder="e.g. Budhiganga RM, Morang"
-            value={meta.reportingTo}
-            onChange={(e) => updateMeta('reportingTo', e.target.value)}
-          />
-          <Input
-            label="HF Code (HMIS Code)"
-            placeholder="e.g. 05-014-001"
-            value={meta.hfCode}
-            onChange={(e) => updateMeta('hfCode', e.target.value)}
-          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowFacilityPanel((v) => !v)}
+            className="h-10 w-full justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-muted" />
+              Palika &amp; Signatories
+            </span>
+            {showFacilityPanel ? (
+              <ChevronUp className="h-4 w-4 shrink-0 text-muted" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+            )}
+          </Button>
         </div>
+
+        {showFacilityPanel && (
+          <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <Input
+              label="Reporting To (Palika / RM)"
+              placeholder="e.g. Budhiganga RM, Morang"
+              value={meta.reportingTo}
+              onChange={(e) => updateMeta('reportingTo', e.target.value)}
+            />
+            <Input
+              label="HF Code (HMIS Code)"
+              placeholder="e.g. 05-014-001"
+              value={meta.hfCode}
+              onChange={(e) => updateMeta('hfCode', e.target.value)}
+            />
+            <Input
+              label="Reference No."
+              placeholder="e.g. 2083/84-01"
+              value={meta.referenceNo}
+              onChange={(e) => updateMeta('referenceNo', e.target.value)}
+            />
+            <Input
+              label="Prepared by"
+              placeholder="Medical Records Officer"
+              value={meta.preparedBy}
+              onChange={(e) => updateMeta('preparedBy', e.target.value)}
+            />
+            <Input
+              label="Checked By"
+              placeholder="Hospital Administrator"
+              value={meta.checkedBy}
+              onChange={(e) => updateMeta('checkedBy', e.target.value)}
+            />
+            <Input
+              label="Approved By"
+              placeholder="Medical Director"
+              value={meta.approvedBy}
+              onChange={(e) => updateMeta('approvedBy', e.target.value)}
+            />
+          </div>
+        )}
       </Card>
 
       {/* Executive Summary Strip */}
@@ -485,8 +598,14 @@ export function HmisMonthlyReportPage() {
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Card className="overflow-hidden">
-                <div className="border-b border-border bg-surface-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-foreground">
-                  Free Service — Impoverished Citizen
+                <div className="flex items-center justify-between border-b border-border bg-surface-muted/40 px-4 py-2.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                    Free Service — Impoverished Citizen
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                    Manual entry
+                  </span>
                 </div>
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-border bg-surface-muted/20 text-[11px] uppercase text-muted">
@@ -536,8 +655,14 @@ export function HmisMonthlyReportPage() {
 
               <div className="space-y-4">
                 <Card className="overflow-hidden">
-                  <div className="border-b border-border bg-surface-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-foreground">
-                    ORC Clinics / FCHV
+                  <div className="flex items-center justify-between border-b border-border bg-surface-muted/40 px-4 py-2.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                      ORC Clinics / FCHV
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      Manual entry
+                    </span>
                   </div>
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-border bg-surface-muted/20 text-[11px] uppercase text-muted">
@@ -786,8 +911,14 @@ export function HmisMonthlyReportPage() {
             </Card>
 
             <Card className="overflow-hidden">
-              <div className="border-b border-border bg-surface-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-foreground">
-                Diagnostic / Other Services (Auto-Counted)
+              <div className="flex items-center justify-between border-b border-border bg-surface-muted/40 px-4 py-2.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                  Diagnostic / Other Services
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Auto from live records
+                </span>
               </div>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/20 text-[11px] uppercase text-muted">
