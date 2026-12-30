@@ -24,8 +24,19 @@ function esc(s: string | number | null | undefined): string {
  * on a single A4 Landscape sheet matching the standard DoHS / Palika submission table.
  */
 export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisHeaderOverrides) {
-  const win = window.open('', '_blank', 'width=1200,height=820');
-  if (!win) return;
+  const existing = document.getElementById('hmis-print-iframe');
+  if (existing) existing.remove();
+  const iframe = document.createElement('iframe');
+  iframe.id = 'hmis-print-iframe';
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow?.document;
+  if (!doc) return;
 
   const ageRowsHtml = report.ageGenderRows
     .map(
@@ -129,8 +140,11 @@ export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisH
     .join('');
 
   const ipd = report.ipdOutcomes;
+  const showIpdAnnex = Boolean(
+    ipd && (report.totalPatientsAdmitted > 0 || report.operationalIpdBeds > 0 || ipd.currentlyAdmitted > 0),
+  );
   const hasAnnex = Boolean(
-    (ipd && (report.totalPatientsAdmitted > 0 || ipd.currentlyAdmitted > 0)) ||
+    showIpdAnnex ||
       (report.labDepartments && report.labDepartments.length > 0) ||
       (report.topMorbidity && report.topMorbidity.length > 0) ||
       (report.specialtyBreakdown && report.specialtyBreakdown.length > 0),
@@ -332,7 +346,7 @@ export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisH
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${
-          ipd
+          showIpdAnnex && ipd
             ? `
         <table>
           <tr><th colspan="4" class="pch">Annex B: IPD Discharge Outcomes &amp; Hospital Performance Indicators</th></tr>
@@ -415,9 +429,14 @@ export function printHmisGovernmentReport(report: HmisMonthlyReport, meta: HmisH
 </body>
 </html>`;
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+  }, 250);
 }
 
 export function exportHmisCsv(report: HmisMonthlyReport, meta: HmisHeaderOverrides) {

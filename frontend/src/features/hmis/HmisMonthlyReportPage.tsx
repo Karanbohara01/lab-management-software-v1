@@ -60,7 +60,7 @@ function loadSavedMeta(): HmisHeaderOverrides {
     reportingTo: '',
     hfCode: '',
     referenceNo: '',
-    facilityType: 'General / Private Hospital',
+    facilityType: '',
     dispatchedDate: new Date().toISOString().slice(0, 10),
     receivedDate: '',
     preparedBy: '',
@@ -256,7 +256,7 @@ export function HmisMonthlyReportPage() {
           />
           <Select
             label="Facility Type (DoHS)"
-            value={meta.facilityType}
+            value={meta.facilityType || report?.facilityType || 'General / Private Hospital'}
             onChange={(e) => updateMeta('facilityType', e.target.value)}
             options={NEPAL_FACILITY_TYPES}
           />

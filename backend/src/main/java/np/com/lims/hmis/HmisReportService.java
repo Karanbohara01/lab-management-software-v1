@@ -269,6 +269,24 @@ public class HmisReportService {
             tallyVisit(matrix, band, female, isNew, false);
         }
 
+        List<LabOrder> labOrders = labOrderRepository.findByOrderedAtBetween(fromInstant, toInstant)
+                .stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).toList();
+
+        // Standalone Pathology Labs have no OPD/Specialty visits — tally lab patients into the Age x Gender matrix
+        if (opdVisits.isEmpty() && physioVisits.isEmpty() && dentalVisits.isEmpty() && dermVisits.isEmpty()) {
+            Set<Long> seenLabPatients = new HashSet<>();
+            for (LabOrder ord : labOrders) {
+                Patient p = ord.getPatient();
+                LocalDate d = ord.getOrderedAt() != null
+                        ? ord.getOrderedAt().atZone(NEPAL_ZONE).toLocalDate()
+                        : effectiveTo;
+                int band = resolveAgeBand(p, null, d);
+                boolean female = isFemale(p, null);
+                boolean isNew = p == null || seenLabPatients.add(p.getId());
+                tallyVisit(matrix, band, female, isNew, false);
+            }
+        }
+
         List<AgeGenderRow> ageGenderRows = new ArrayList<>();
         for (int i = 0; i < AGE_BANDS.length; i++) {
             ageGenderRows.add(new AgeGenderRow(
@@ -304,8 +322,6 @@ public class HmisReportService {
             diagCounts.merge(bucket, qty, Integer::sum);
         }
 
-        List<LabOrder> labOrders = labOrderRepository.findByOrderedAtBetween(fromInstant, toInstant)
-                .stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).toList();
         diagCounts.put("LAB", labOrders.size());
 
         List<PhysioSession> physioSessions = physioSessionRepository.findBySessionDateBetweenOrderBySessionDateDescIdDesc(effectiveFrom, effectiveTo)
@@ -476,11 +492,23 @@ public class HmisReportService {
             specialtyBreakdown.add(new SpecialtyBreakdownRow("Inpatient (IPD) Admissions", totalPatientsAdmitted, totalInpatientDays, totalPatientsAdmitted));
         }
 
+        String autoFacilityType = (operationalIpdBeds > 0 || totalPatientsAdmitted > 0)
+                ? "General / Private Hospital"
+                : (!opdVisits.isEmpty())
+                    ? "Polyclinic / Day-Care Center"
+                    : (!physioVisits.isEmpty() || !physioSessions.isEmpty())
+                        ? "Physiotherapy & Rehabilitation Clinic"
+                        : (!dentalVisits.isEmpty() || !dentalSessions.isEmpty())
+                            ? "Dental & Oral Surgery Clinic"
+                            : (!dermVisits.isEmpty() || !dermSessions.isEmpty())
+                                ? "Dermatology & Laser Clinic"
+                                : "Pathology & Diagnostic Laboratory";
+
         String fy = estimateNepaliFiscalYear(effectiveTo);
         return new MonthlyReportResponse(
                 profile != null ? profile.getName() : "Hospital / Clinic",
                 profile != null ? profile.getAddressLine() : "",
-                "Hospital / Clinic",
+                autoFacilityType,
                 profile != null && profile.getPanNumber() != null ? profile.getPanNumber() : "",
                 fy,
                 effectiveFrom,
