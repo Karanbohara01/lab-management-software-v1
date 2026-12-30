@@ -14,7 +14,7 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
@@ -464,53 +464,56 @@ export function LisAnalyzerPanel({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-12">
         {/* Connected Analyzers */}
-        <Card className="xl:col-span-5">
-          <CardHeader
-            title="Connected Lab Analyzers"
-            description="Machine push: POST /api/lis/ingest (X-Analyzer-Key) · Host-Query: GET /api/lis/worklist/{barcode}"
-            action={
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (analyzers[0] && !wlAnalyzerId) setWlAnalyzerId(String(analyzers[0].id));
-                    setWlResult(null);
-                    setShowWorklistModal(true);
-                  }}
-                >
-                  <Search className="h-3.5 w-3.5" /> Host-Query
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (analyzers[0] && !ingAnalyzerId) setIngAnalyzerId(String(analyzers[0].id));
-                    setShowIngestModal(true);
-                  }}
-                >
-                  <Zap className="h-3.5 w-3.5" /> Test Ingest
-                </Button>
-                <Button size="sm" onClick={openNewAnalyzer}>
-                  <Plus className="h-3.5 w-3.5" /> Add Machine
-                </Button>
-              </div>
-            }
-          />
-          <CardBody className="space-y-2.5">
+        <Card className="min-w-0 2xl:col-span-4">
+          <div className="border-b border-border/80 px-4 py-3.5 space-y-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-foreground">Connected Lab Analyzers</h3>
+              <p className="mt-0.5 text-xs text-muted break-words">
+                Push: <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[11px]">POST /api/lis/ingest</code> · Worklist:{' '}
+                <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[11px]">GET /api/lis/worklist/{'{barcode}'}</code>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (analyzers[0] && !wlAnalyzerId) setWlAnalyzerId(String(analyzers[0].id));
+                  setWlResult(null);
+                  setShowWorklistModal(true);
+                }}
+              >
+                <Search className="h-3.5 w-3.5" /> Host-Query
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (analyzers[0] && !ingAnalyzerId) setIngAnalyzerId(String(analyzers[0].id));
+                  setShowIngestModal(true);
+                }}
+              >
+                <Zap className="h-3.5 w-3.5" /> Test Ingest
+              </Button>
+              <Button size="sm" onClick={openNewAnalyzer}>
+                <Plus className="h-3.5 w-3.5" /> Add Machine
+              </Button>
+            </div>
+          </div>
+          <CardBody className="grid grid-cols-1 gap-2.5 md:grid-cols-2 2xl:grid-cols-1">
             {analyzers.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted">No analyzers registered yet.</div>
+              <div className="col-span-full py-8 text-center text-xs text-muted">No analyzers registered yet.</div>
             ) : (
               analyzers.map((a) => {
                 const st = connectionStatus(a.lastSeenAt);
                 const mapCount = parseMappingRows(a.parameterMapJson).length;
                 return (
-                  <div key={a.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
+                  <div key={a.id} className="min-w-0 rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-sm text-foreground">{a.name}</span>
                           <span className="font-mono text-[11px] text-muted">({a.code})</span>
                         </div>
@@ -567,45 +570,47 @@ export function LisAnalyzerPanel({
         </Card>
 
         {/* Incoming LIS Result Queue */}
-        <Card className="xl:col-span-7">
-          <CardHeader
-            title="Incoming LIS Result Queue"
-            description="Auto-matched to lab samples & results with safety checks against approved reports"
-            action={
-              <div className="flex items-center gap-2">
-                <div className="w-36">
-                  <Select
-                    value={msgStatusFilter}
-                    onChange={(e) => set({ msgStatus: e.target.value })}
-                    options={[
-                      { value: 'ALL', label: 'All Statuses' },
-                      { value: 'RECEIVED', label: 'Pending Review' },
-                      { value: 'APPLIED', label: 'Applied' },
-                      { value: 'PARTIAL', label: 'Partial Match' },
-                      { value: 'UNMATCHED', label: 'Unmatched' },
-                      { value: 'CONFLICT', label: 'Conflict (Locked)' },
-                      { value: 'QC_LOGGED', label: 'QC Runs' },
-                    ]}
-                  />
-                </div>
-                <Button size="sm" variant="ghost" onClick={() => void onRefresh()}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </Button>
+        <Card className="min-w-0 2xl:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 px-4 py-3.5">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-foreground">Incoming LIS Result Queue</h3>
+              <p className="mt-0.5 text-xs text-muted">
+                Auto-matched to lab samples &amp; results with safety checks against approved reports
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="w-40">
+                <Select
+                  value={msgStatusFilter}
+                  onChange={(e) => set({ msgStatus: e.target.value })}
+                  options={[
+                    { value: 'ALL', label: 'All Statuses' },
+                    { value: 'RECEIVED', label: 'Pending Review' },
+                    { value: 'APPLIED', label: 'Applied' },
+                    { value: 'PARTIAL', label: 'Partial Match' },
+                    { value: 'UNMATCHED', label: 'Unmatched' },
+                    { value: 'CONFLICT', label: 'Conflict (Locked)' },
+                    { value: 'QC_LOGGED', label: 'QC Runs' },
+                  ]}
+                />
               </div>
-            }
-          />
+              <Button size="sm" variant="ghost" onClick={() => void onRefresh()} title="Refresh LIS queue">
+                <RefreshCw className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
           <CardBody className="p-0 overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-surface-muted/50 uppercase text-muted">
+            <table className="w-full table-fixed text-xs">
+              <thead className="border-b border-border/70 bg-surface-muted/40 text-[11px] uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-3 py-2 text-left">Barcode &amp; Patient</th>
-                  <th className="px-3 py-2 text-left">Analyzer</th>
-                  <th className="px-3 py-2 text-left">Readings / Unmapped</th>
-                  <th className="px-3 py-2 text-center">Status</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
+                  <th className="w-[18%] px-3 py-2.5 text-left">Barcode &amp; Patient</th>
+                  <th className="w-[20%] px-3 py-2.5 text-left">Analyzer</th>
+                  <th className="w-[30%] px-3 py-2.5 text-left">Readings / Unmapped</th>
+                  <th className="w-[14%] px-3 py-2.5 text-center">Status</th>
+                  <th className="w-[18%] px-3 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-border/70">
                 {filteredMessages.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-8 text-center text-muted">
@@ -614,13 +619,15 @@ export function LisAnalyzerPanel({
                   </tr>
                 ) : (
                   filteredMessages.map((m) => (
-                    <tr key={m.id}>
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-1.5">
+                    <tr key={m.id} className="hover:bg-surface-muted/35">
+                      <td className="px-3 py-2.5 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono font-semibold text-foreground">{m.sampleBarcode}</span>
-                          <Badge tone="neutral">{m.messageFormat || 'JSON'}</Badge>
+                          <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+                            {m.messageFormat || 'JSON'}
+                          </span>
                         </div>
-                        <div className="text-[11px] text-muted">
+                        <div className="mt-0.5 truncate text-[11px] text-muted" title={m.matchedPatientName || 'Not matched to sample yet'}>
                           {m.qc
                             ? 'Quality Control Sample'
                             : m.matchedPatientName
@@ -628,44 +635,49 @@ export function LisAnalyzerPanel({
                               : 'Not matched to sample yet'}
                         </div>
                       </td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium">{m.analyzerName}</div>
-                        <div className="text-[10.5px] text-muted">
+                      <td className="px-3 py-2.5 align-top">
+                        <div className="font-medium text-foreground truncate" title={m.analyzerName}>
+                          {m.analyzerName}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted tabular-nums">
                           {new Date(m.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </div>
                       </td>
-                      <td className="px-3 py-2 max-w-[230px]">
-                        <div className="font-mono text-[11px] truncate" title={m.parsedResultsJson}>
+                      <td className="px-3 py-2.5 align-top">
+                        <div className="font-mono text-[11px] text-foreground truncate" title={m.parsedResultsJson}>
                           {m.parsedResultsJson}
                         </div>
                         {m.unmatchedCodes && (
-                          <div className="mt-0.5 text-[10.5px] font-medium text-amber-600 truncate" title={m.unmatchedCodes}>
+                          <div className="mt-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400 truncate" title={m.unmatchedCodes}>
                             Unmapped: {m.unmatchedCodes}
                           </div>
                         )}
                         {m.statusNote && !m.unmatchedCodes && (
-                          <div className="mt-0.5 text-[10.5px] text-muted truncate" title={m.statusNote}>
+                          <div className="mt-0.5 text-[11px] text-muted truncate" title={m.statusNote}>
                             {m.statusNote}
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3 py-2.5 align-top text-center">
                         <Badge tone={messageStatusTone(m.status)}>{m.status}</Badge>
                       </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
-                        <Button size="sm" variant="ghost" onClick={() => setInspectMsg(m)} title="Inspect raw payload & match log">
-                          <Eye className="h-3.5 w-3.5" />
-                        </Button>
-                        {!m.qc && m.status !== 'APPLIED' && (
-                          <Button
-                            size="sm"
-                            variant={m.status === 'RECEIVED' ? 'primary' : 'secondary'}
-                            loading={applyingId === m.id}
-                            onClick={() => void runApplyMessage(m)}
-                          >
-                            {m.status === 'RECEIVED' ? 'Apply to Result' : 'Reprocess'}
+                      <td className="px-3 py-2.5 align-top text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setInspectMsg(m)} title="Inspect raw payload & match log">
+                            <Eye className="h-3.5 w-3.5" />
                           </Button>
-                        )}
+                          {!m.qc && m.status !== 'APPLIED' && (
+                            <Button
+                              size="sm"
+                              className="h-7 px-2.5 text-[11px]"
+                              variant={m.status === 'RECEIVED' ? 'primary' : 'secondary'}
+                              loading={applyingId === m.id}
+                              onClick={() => void runApplyMessage(m)}
+                            >
+                              {m.status === 'RECEIVED' ? 'Apply' : 'Reprocess'}
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
