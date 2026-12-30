@@ -20,15 +20,18 @@ function greeting(): string {
   return t('Good evening');
 }
 
+const HONORIFICS = new Set(['dr', 'dr.', 'prof', 'prof.', 'mr', 'mr.', 'mrs', 'mrs.', 'ms', 'ms.', 'er', 'er.']);
+
 function displayGreetingName(fullName?: string | null): string {
   if (!fullName) return '';
   const trimmed = fullName.trim();
   const parts = trimmed.split(/\s+/);
-  // Avoid awkward 2-letter acronyms like "Good afternoon, GM." when account name is "GM Diagnostic Lab Admin"
-  if (parts.length > 1 && (parts[0]?.length ?? 0) <= 2) {
+  const first = parts[0] ?? '';
+  // Keep title + first name ("Dr. Prabin") and avoid 2-letter acronyms ("GM Diagnostic")
+  if (parts.length > 1 && (first.length <= 2 || HONORIFICS.has(first.toLowerCase()))) {
     return parts.slice(0, 2).join(' ');
   }
-  return parts[0] ?? '';
+  return first;
 }
 
 export interface PrimaryAction {

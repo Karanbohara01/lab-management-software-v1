@@ -7,6 +7,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { inventoryApi } from '@/features/inventory/api';
 import { STOCK_STATUS_LABEL, STOCK_STATUS_TONE, type StockStatus } from '@/features/inventory/types';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { FlatCatalogFlaskIcon } from '@/features/pathology/PathologyFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import { useT } from '@/i18n';
@@ -16,6 +17,7 @@ const RISK_ORDER: StockStatus[] = ['EXPIRED', 'OUT_OF_STOCK', 'LOW_STOCK', 'EXPI
 export function InventoryHealthPanel() {
   const navigate = useNavigateFrom();
   const t = useT();
+  const { hasPathology } = useModuleAccess();
   const { data, loading, error, refetch } = useQuery(() => inventoryApi.summary(), []);
 
   const atRisk = data ? RISK_ORDER.reduce((sum, s) => sum + (data.statusCounts[s] ?? 0), 0) : 0;
@@ -25,7 +27,11 @@ export function InventoryHealthPanel() {
       <SectionHeader
         icon={FlatCatalogFlaskIcon}
         title="Inventory health"
-        description="Reagents and consumables needing action."
+        description={
+          hasPathology
+            ? 'Reagents and consumables needing action.'
+            : 'Clinical supplies and consumables needing action.'
+        }
         action={
           <Button size="sm" variant="ghost" onClick={() => navigate('/app/inventory')}>
             {t('View all')}

@@ -63,7 +63,8 @@ export function ActionCenter({
 }) {
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
-  const { hasAnyHospitalModule } = useModuleAccess();
+  const { hasAnyHospitalModule, hasIpd } = useModuleAccess();
+  const isHospital = hasIpd;
   const t = useT();
 
   const criticalPending = resultCounts.CRITICAL_PENDING ?? summary.unresolvedCriticalResults;
@@ -231,9 +232,11 @@ export function ActionCenter({
           icon={FlatFlowArrowIcon}
           title="Attention required"
           description={
-            hasAnyHospitalModule
+            isHospital
               ? 'Prioritised across all hospital departments.'
-              : 'Prioritised across your entire laboratory.'
+              : hasAnyHospitalModule
+                ? 'Prioritised across all clinic departments.'
+                : 'Prioritised across your entire laboratory.'
           }
           action={
             visible.length > 0 ? (
@@ -252,9 +255,11 @@ export function ActionCenter({
       {visible.length === 0 ? (
         <div className="mx-4 mb-4 flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400 sm:mx-5 sm:mb-5">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
-          {hasAnyHospitalModule
+          {isHospital
             ? t('Nothing needs attention right now — all hospital desks are caught up.')
-            : t('Nothing needs attention right now — the laboratory is caught up.')}
+            : hasAnyHospitalModule
+              ? t('Nothing needs attention right now — all clinic desks are caught up.')
+              : t('Nothing needs attention right now — the laboratory is caught up.')}
         </div>
       ) : (
         <ul className="divide-y divide-border/60">

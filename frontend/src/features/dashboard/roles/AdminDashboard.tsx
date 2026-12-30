@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, BedDouble, Building2, CalendarCheck, ClipboardList, ClipboardPlus, CreditCard, FlaskConical, Pill, ScanLine, Smile, Stethoscope, UserPlus } from 'lucide-react';
+import { Activity, BedDouble, Building2, CalendarCheck, ClipboardList, ClipboardPlus, CreditCard, FlaskConical, Pill, ScanLine, Smile, Sparkles, Stethoscope, UserPlus } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
@@ -139,6 +139,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     canPhysio && { label: t('Rehab Plans'), to: '/app/physiotherapy/plans', icon: CalendarCheck },
     canPhysio && { label: t('P1–P6 Rate Card'), to: '/app/physiotherapy/catalog', icon: ClipboardList },
     canDental && { label: t('Dental Desk'), to: '/app/dental', icon: Smile },
+    canDerm && { label: t('Dermatology Desk'), to: '/app/dermatology', icon: Sparkles },
     canOpd && { label: t('OPD check-in'), to: '/app/opd', icon: Stethoscope },
     hasPermission(PERMISSIONS.PATIENT_WRITE) && { label: t('Register patient'), to: '/app/patients/new', icon: UserPlus },
     hasPermission(PERMISSIONS.INVOICE_READ) && { label: t('Billing Counter'), to: '/app/billing-counter', icon: CreditCard },
@@ -151,11 +152,68 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
   const primaryAction =
     hasAnyHospitalModule && canOpd
       ? { label: 'OPD check-in', icon: FlatDashOpdIcon, onClick: () => navigate('/app/opd') }
-      : isDentalOnly
+      : canDental
         ? { label: 'Dental Desk', icon: FlatDentalDeskIcon, onClick: () => navigate('/app/dental') }
-        : hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
-          ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
-          : undefined;
+        : canDerm
+          ? { label: 'Dermatology Desk', icon: FlatDermDeskIcon, onClick: () => navigate('/app/dermatology') }
+          : canPhysio
+            ? { label: 'Physio Desk', icon: FlatDashOpdIcon, onClick: () => navigate('/app/physiotherapy') }
+            : hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
+              ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
+              : canPharmacy
+                ? { label: 'Pharmacy POS', icon: FlatDashPharmacyIcon, onClick: () => navigate('/app/pharmacy/pos') }
+                : undefined;
+
+  const isSpecialtyClinic = !canIpd && (canDental || canDerm || canPhysio || isDentalOnly);
+
+  const showDentalKpi = canDental && !canOpd;
+  const showDentalPkgKpi = canDental && !canIpd && !canPhysio;
+  const showDermKpi = canDerm && !canOpd && !showDentalKpi;
+  const showDermProcKpi = canDerm && !canIpd && !canPhysio && !showDentalPkgKpi;
+  const showPhysioKpi = canPhysio && !canOpd && !showDentalKpi && !showDermKpi;
+  const showPhysioPlansKpi = canPhysio && !canIpd && !showDentalPkgKpi && !showDermProcKpi;
+  const showPharmacyKpi =
+    canPharmacy && !canOpd && !showDentalKpi && !showDermKpi && !showPhysioKpi;
+  const showLabKpi =
+    canPathology && !canIpd && !showDentalPkgKpi && !showDermProcKpi && !showPhysioPlansKpi;
+
+  const kpiCount =
+    2 +
+    (canOpd ? 1 : 0) +
+    (canIpd ? 1 : 0) +
+    (showDentalKpi ? 1 : 0) +
+    (showDentalPkgKpi ? 1 : 0) +
+    (showDermKpi ? 1 : 0) +
+    (showDermProcKpi ? 1 : 0) +
+    (showPhysioKpi ? 1 : 0) +
+    (showPhysioPlansKpi ? 1 : 0) +
+    (showPharmacyKpi ? 1 : 0) +
+    (showLabKpi ? 1 : 0);
+
+  const kpiGridCols =
+    kpiCount <= 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : kpiCount === 3
+        ? 'grid-cols-1 sm:grid-cols-3'
+        : 'grid-cols-2 lg:grid-cols-4';
+
+  const deptTileCount =
+    1 + // Dues tile is always shown
+    (canOpd ? 1 : 0) +
+    (canIpd ? 1 : 0) +
+    (canRadiology ? 1 : 0) +
+    (canPharmacy ? 1 : 0) +
+    (hasPermission(PERMISSIONS.LAB_ORDER_READ) ? 1 : 0) +
+    (canDerm ? 1 : 0) +
+    (canDental ? 1 : 0) +
+    (canPhysio ? 3 : 0);
+
+  const deptGridCols =
+    deptTileCount <= 2
+      ? 'sm:grid-cols-2'
+      : deptTileCount === 3
+        ? 'sm:grid-cols-2 lg:grid-cols-3'
+        : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
   const opdWaiting = opdStatsQ.data ? opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount : 0;
   const opdConsult = opdStatsQ.data?.inConsultationCount ?? 0;
@@ -184,8 +242,8 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         subtitle={
           isBranchScoped && user?.homeBranchName
             ? t('Operational overview for {branch}.', { branch: user.homeBranchName })
-            : isDentalOnly
-              ? "Here's what needs attention across your dental clinic today."
+            : isSpecialtyClinic
+              ? "Here's what needs attention across your clinic today."
               : hasAnyHospitalModule
                 ? "Here's what needs attention across your hospital today."
                 : "Here's what needs attention across your laboratory today."
@@ -265,7 +323,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
       {activeView === 'hospital' ? (
         <>
           {/* Hospital-Wide Executive KPI Strip */}
-          <div className="mb-6 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          <div className={cn('mb-6 grid gap-3.5', kpiGridCols)}>
             <motion.button
               type="button"
               onClick={() => navigate('/app/patients')}
@@ -333,7 +391,101 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               </motion.button>
             )}
 
-            {canPhysio && !canOpd && (
+            {showDentalKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dental')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Dental Visits Today')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={dentalStatsQ.data?.totalVisitsToday ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-sky-600 dark:text-sky-400">
+                    {t('{done} done · {active} active treatments', {
+                      done: dentalStatsQ.data?.completedTreatmentsToday ?? 0,
+                      active: dentalStatsQ.data?.activeTreatments ?? 0,
+                    })}
+                  </div>
+                </div>
+                <FlatDentalDeskIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showDentalPkgKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dental/treatments')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Active Dental Packages')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={dentalStatsQ.data?.activePackages ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
+                    {t('{active} ongoing treatments', { active: dentalStatsQ.data?.activeTreatments ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashNewOrderIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showDermKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dermatology')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Dermatology Visits Today')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={dermStatsQ.data?.totalVisitsToday ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-violet-600 dark:text-violet-400">
+                    {t('{done} sessions done · {photos} clinical photos', {
+                      done: dermStatsQ.data?.completedSessionsToday ?? 0,
+                      photos: dermStatsQ.data?.totalPhotos ?? 0,
+                    })}
+                  </div>
+                </div>
+                <FlatDermDeskIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showDermProcKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dermatology/procedures')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Active Skin & Laser Plans')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={dermStatsQ.data?.activeProcedures ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
+                    {t('{done} completed today', { done: dermStatsQ.data?.completedSessionsToday ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashNewOrderIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showPhysioKpi && (
               <motion.button
                 type="button"
                 onClick={() => navigate('/app/physiotherapy')}
@@ -355,7 +507,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               </motion.button>
             )}
 
-            {canPhysio && !canIpd && (
+            {showPhysioPlansKpi && (
               <motion.button
                 type="button"
                 onClick={() => navigate('/app/physiotherapy/plans')}
@@ -374,6 +526,53 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                   </div>
                 </div>
                 <FlatDashNewOrderIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showPharmacyKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/pharmacy/prescriptions')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Pending Prescriptions')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={hospitalQ.data?.pharmacyPendingPrescriptions ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-emerald-600 dark:text-emerald-400">
+                    {t('{count} dispensed bills', { count: hospitalQ.data?.pharmacyTotalSales ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashPharmacyIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {showLabKpi && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/orders')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Lab Orders Today')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={summary.todayOrders} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
+                    {t('{reports} reports · {samples} in lab', {
+                      reports: summary.reportsToday,
+                      samples: summary.samplesInLab,
+                    })}
+                  </div>
+                </div>
+                <FlatDashLabIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
               </motion.button>
             )}
 
@@ -407,7 +606,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             </h2>
             <span className="text-xs text-muted-foreground">{t('Click any desk to open')}</span>
           </div>
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className={cn('mb-6 grid gap-3', deptGridCols)}>
             {canOpd && (
               <motion.button
                 type="button"
@@ -663,7 +862,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-muted">
-                  {isBranchScoped ? t('Branch Dues') : isDentalOnly ? t('Clinic Dues') : t('Hospital-Wide Dues')}
+                  {isBranchScoped ? t('Branch Dues') : isSpecialtyClinic ? t('Clinic Dues') : t('Hospital-Wide Dues')}
                 </div>
                 <div className="mt-1 truncate text-base font-bold tabular-nums text-danger">
                   {formatMoney(duesAmount)}
