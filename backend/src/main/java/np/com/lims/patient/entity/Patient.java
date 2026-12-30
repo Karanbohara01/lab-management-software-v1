@@ -11,10 +11,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import np.com.lims.branch.entity.Branch;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.text.PersonNameNormalizer;
 import np.com.lims.doctor.entity.Doctor;
 import org.hibernate.annotations.Filter;
 
@@ -436,9 +438,31 @@ public class Patient extends BaseEntity {
     // --- getters ------------------------------------------------------------------
 
     @PrePersist
-    private void assignTenant() {
+    private void onPrePersist() {
         if (organizationId == null) {
             organizationId = TenantContext.require();
+        }
+        normalizeNames();
+    }
+
+    @PreUpdate
+    private void onPreUpdate() {
+        normalizeNames();
+    }
+
+    private void normalizeNames() {
+        var normalized = PersonNameNormalizer.normalizePatientName(this.salutation, this.fullName);
+        this.salutation = normalized.salutation();
+        if (normalized.fullName() != null && !normalized.fullName().isBlank()) {
+            this.fullName = normalized.fullName();
+        }
+        if (this.emergencyContact != null && this.emergencyContact.getName() != null && !this.emergencyContact.getName().isBlank()) {
+            this.emergencyContact = new EmergencyContact(
+                    PersonNameNormalizer.normalizeName(this.emergencyContact.getName()),
+                    this.emergencyContact.getRelationship(),
+                    this.emergencyContact.getPhone(),
+                    this.emergencyContact.isGuardian()
+            );
         }
     }
 
