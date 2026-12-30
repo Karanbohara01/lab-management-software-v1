@@ -1,0 +1,53 @@
+-- V189: Nepal HMIS / DHIS2 Direct API Integration (per-tenant encrypted config + submission audit log)
+
+CREATE TABLE IF NOT EXISTS hmis_dhis2_config (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    organization_id BIGINT NOT NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    dhis2_base_url VARCHAR(255) NOT NULL DEFAULT 'https://hmis.gov.np/hmis',
+    auth_type VARCHAR(20) NOT NULL DEFAULT 'BASIC',
+    username VARCHAR(120) NULL,
+    secret_encrypted TEXT NULL,
+    org_unit_uid VARCHAR(64) NULL,
+    data_set_uid VARCHAR(64) NULL,
+    default_attribute_option_combo VARCHAR(64) NULL,
+    element_mapping_json LONGTEXT NULL,
+    last_tested_at TIMESTAMP NULL,
+    last_test_status VARCHAR(30) NULL,
+    last_test_message VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_by VARCHAR(64) NULL,
+    updated_by VARCHAR(64) NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hmis_dhis2_config_org (organization_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hmis_dhis2_submission (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    organization_id BIGINT NOT NULL,
+    period_code VARCHAR(24) NOT NULL,
+    from_date DATE NOT NULL,
+    to_date DATE NOT NULL,
+    dry_run TINYINT(1) NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL,
+    http_status INT NULL,
+    values_sent INT NOT NULL DEFAULT 0,
+    imported_count INT NOT NULL DEFAULT 0,
+    updated_count INT NOT NULL DEFAULT 0,
+    ignored_count INT NOT NULL DEFAULT 0,
+    conflict_count INT NOT NULL DEFAULT 0,
+    request_payload_json LONGTEXT NULL,
+    response_body_json LONGTEXT NULL,
+    error_message VARCHAR(600) NULL,
+    submitted_by VARCHAR(100) NULL,
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_by VARCHAR(64) NULL,
+    updated_by VARCHAR(64) NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_hmis_dhis2_sub_org_time (organization_id, submitted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

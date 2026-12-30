@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   BedDouble,
+  CloudUpload,
   Download,
   FileSpreadsheet,
   FlaskConical,
@@ -17,8 +18,9 @@ import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { hmisApi, type HmisMonthlyReport } from './api';
 import { exportHmisCsv, printHmisGovernmentReport, type HmisHeaderOverrides } from './hmisPrint';
+import { HmisDhis2Panel } from './HmisDhis2Panel';
 
-type HmisTab = 'cover' | 'ipd' | 'lab' | 'morbidity';
+type HmisTab = 'cover' | 'ipd' | 'lab' | 'morbidity' | 'dhis2';
 
 const META_STORAGE_KEY = 'lims.hmis.header.meta.v1';
 
@@ -324,6 +326,7 @@ export function HmisMonthlyReportPage() {
           { key: 'ipd' as HmisTab, label: 'Annex B: IPD Outcomes & KPIs', icon: BedDouble },
           { key: 'lab' as HmisTab, label: 'Annex C: Lab Department Tally', icon: FlaskConical },
           { key: 'morbidity' as HmisTab, label: 'Annex D: Top Morbidity & Specialties', icon: Stethoscope },
+          { key: 'dhis2' as HmisTab, label: 'DHIS2 / HMIS API Sync', icon: CloudUpload },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.key;
@@ -925,6 +928,15 @@ export function HmisMonthlyReportPage() {
             </div>
           )}
         </Card>
+      ) : activeTab === 'dhis2' ? (
+        <HmisDhis2Panel
+          report={report}
+          defaultPeriodCode={
+            bsMonth !== 'CUSTOM'
+              ? bsMonth.replace('-', '')
+              : toDate.slice(0, 7).replace('-', '')
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="overflow-hidden">

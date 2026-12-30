@@ -97,6 +97,65 @@ export interface HmisMonthlyReport {
   specialtyBreakdown?: HmisSpecialtyBreakdownRow[];
 }
 
+export interface Dhis2ElementMapping {
+  dataElement: string;
+  categoryOptionCombo: string;
+}
+
+export interface Dhis2Config {
+  enabled: boolean;
+  dhis2BaseUrl: string;
+  authType: 'BASIC' | 'PAT';
+  username: string;
+  hasSecret: boolean;
+  orgUnitUid: string;
+  dataSetUid: string;
+  defaultAttributeOptionCombo: string;
+  elementMappings: Record<string, Dhis2ElementMapping>;
+  lastTestedAt: string | null;
+  lastTestStatus: string | null;
+  lastTestMessage: string | null;
+}
+
+export interface Dhis2TestResponse {
+  ok: boolean;
+  httpStatus: number;
+  message: string;
+  dhis2Username: string | null;
+  dhis2DisplayName: string | null;
+  organisationUnits: { id: string; displayName: string }[];
+}
+
+export interface Dhis2PayloadPreview {
+  dataSet: string;
+  orgUnit: string;
+  period: string;
+  completeDate: string;
+  mappedCount: number;
+  unmappedCount: number;
+  unmappedKeys: string[];
+  payload: Record<string, unknown>;
+}
+
+export interface Dhis2SubmissionRow {
+  id: number;
+  periodCode: string;
+  fromDate: string;
+  toDate: string;
+  dryRun: boolean;
+  status: string;
+  httpStatus: number | null;
+  valuesSent: number;
+  importedCount: number;
+  updatedCount: number;
+  ignoredCount: number;
+  conflictCount: number;
+  errorMessage: string | null;
+  responseBodyJson: string | null;
+  submittedBy: string | null;
+  submittedAt: string;
+}
+
 export const hmisApi = {
   monthlyReport: (from?: string, to?: string) =>
     httpClient
@@ -104,4 +163,39 @@ export const hmisApi = {
         params: { from: from || undefined, to: to || undefined },
       })
       .then((r) => r.data),
+
+  getDhis2Config: () => httpClient.get<Dhis2Config>('/hmis/dhis2/config').then((r) => r.data),
+
+  saveDhis2Config: (payload: {
+    enabled: boolean;
+    dhis2BaseUrl: string;
+    authType: 'BASIC' | 'PAT';
+    username: string;
+    secret?: string;
+    orgUnitUid: string;
+    dataSetUid: string;
+    defaultAttributeOptionCombo?: string;
+    elementMappings: Record<string, Dhis2ElementMapping>;
+  }) => httpClient.put<Dhis2Config>('/hmis/dhis2/config', payload).then((r) => r.data),
+
+  testDhis2: () => httpClient.post<Dhis2TestResponse>('/hmis/dhis2/test').then((r) => r.data),
+
+  previewDhis2Payload: (req: {
+    periodCode: string;
+    fromDate: string;
+    toDate: string;
+    dryRun: boolean;
+    metricValues: Record<string, number>;
+  }) => httpClient.post<Dhis2PayloadPreview>('/hmis/dhis2/preview-payload', req).then((r) => r.data),
+
+  submitDhis2: (req: {
+    periodCode: string;
+    fromDate: string;
+    toDate: string;
+    dryRun: boolean;
+    metricValues: Record<string, number>;
+  }) => httpClient.post<Dhis2SubmissionRow>('/hmis/dhis2/submit', req).then((r) => r.data),
+
+  listDhis2Submissions: () =>
+    httpClient.get<Dhis2SubmissionRow[]>('/hmis/dhis2/submissions').then((r) => r.data),
 };
