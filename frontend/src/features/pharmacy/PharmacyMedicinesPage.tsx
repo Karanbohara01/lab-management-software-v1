@@ -13,9 +13,7 @@ import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import {
-  FaCapsules,
   FaBarcode,
-  FaTags,
   FaPlus,
   FaMagnifyingGlass,
   FaPenToSquare,
@@ -23,7 +21,6 @@ import {
   FaLocationDot,
   FaXmark,
   FaCheck,
-  FaLayerGroup,
   FaTableList,
   FaTableCellsLarge,
   FaSuitcaseMedical,
@@ -829,29 +826,36 @@ export function PharmacyMedicinesPage() {
           open={true}
           onClose={() => setIsModalOpen(false)}
           title={editingItem ? t('Edit Medicine / Product') : t('Add New Medicine / Product')}
-          description={t('Select from standardized lists or add custom values inline — pack units, manufacturers, strengths, HS codes & rack locations.')}
-          size="lg"
+          description={t('Select from standardized lists or type to add new units, manufacturers, strengths, HS codes & rack locations.')}
+          size="xl"
           footer={
-            <div className="flex w-full items-center justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
-                {t('Cancel')}
-              </Button>
-              <Button type="submit" form="pharmacy-medicine-form" className="gap-1.5">
-                <FaCheck className="h-3 w-3" />
-                {editingItem ? t('Save Changes') : t('Create Medicine / Product')}
-              </Button>
+            <div className="flex w-full items-center justify-between gap-3">
+              <div className="text-xs text-muted">
+                <span className="font-medium text-foreground">{t('Conversion')}:</span>{' '}
+                <span className="font-mono font-semibold text-foreground">
+                  1 {formData.packUnit || 'PACK'} = {formData.packSize} {formData.dispensingUnit || 'UNITS'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+                  {t('Cancel')}
+                </Button>
+                <Button type="submit" form="pharmacy-medicine-form" className="gap-1.5">
+                  <FaCheck className="h-3 w-3" />
+                  {editingItem ? t('Save Changes') : t('Create Medicine / Product')}
+                </Button>
+              </div>
             </div>
           }
         >
-          <form id="pharmacy-medicine-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
-            {/* Section 1: Basic Identity */}
-            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
-              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-                <FaCapsules className="h-3.5 w-3.5 text-primary" />
-                {t('1. Product Identity & Classification')}
+          <form id="pharmacy-medicine-form" onSubmit={handleSubmit} className="space-y-5 text-sm">
+            {/* Identity & Classification */}
+            <div className="space-y-3 border-b border-border/70 pb-5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                {t('Product Identity')}
               </h4>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
                   label={`${t('Brand / Trade Name')} *`}
                   required
@@ -867,9 +871,9 @@ export function PharmacyMedicinesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-foreground">
+                  <label className="mb-1.5 block text-[13px] font-medium text-foreground/90">
                     {t('Category')}
                   </label>
                   <select
@@ -886,7 +890,7 @@ export function PharmacyMedicinesPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-foreground">
+                  <label className="mb-1.5 block text-[13px] font-medium text-foreground/90">
                     {t('Dosage Form')}
                   </label>
                   <select
@@ -907,12 +911,12 @@ export function PharmacyMedicinesPage() {
                 <Combobox
                   label={t('Strength / Concentration')}
                   placeholder={t('Select or add…')}
-                  searchPlaceholder={t('Search or add (e.g. 500mg, 5%)…')}
+                  searchPlaceholder={t('Search or add (500mg, 5%)…')}
                   value={formData.strength || ''}
                   onChange={(val) => setFormData({ ...formData, strength: val })}
                   options={strengthOptions}
                   creatable
-                  createLabel={(q) => t('Add "{q}" as strength', { q })}
+                  createLabel={(q) => t('Add "{q}"', { q })}
                   onCreateOption={(q) => {
                     const clean = q.trim();
                     if (!clean) return;
@@ -920,18 +924,34 @@ export function PharmacyMedicinesPage() {
                     setFormData((prev) => ({ ...prev, strength: clean }));
                   }}
                 />
+
+                <div>
+                  <label className="mb-1.5 block text-[13px] font-medium text-foreground/90">
+                    {t('Schedule / Rx Type')}
+                  </label>
+                  <select
+                    value={formData.schedule || 'SCHEDULE_H'}
+                    onChange={(e) => setFormData({ ...formData, schedule: e.target.value })}
+                    className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
+                  >
+                    <option value="SCHEDULE_H">Schedule H (Rx)</option>
+                    <option value="SCHEDULE_G">Schedule G (Supervised)</option>
+                    <option value="SCHEDULE_X">Schedule X (Narcotic)</option>
+                    <option value="OTC">OTC (General)</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Combobox
                   label={t('Manufacturer / Brand Company')}
                   placeholder={t('Select or add manufacturer…')}
-                  searchPlaceholder={t('Search or add (e.g. DJPL, Cipla)…')}
+                  searchPlaceholder={t('Search or add (DJPL, Cipla)…')}
                   value={formData.manufacturer || ''}
                   onChange={(val) => setFormData({ ...formData, manufacturer: val })}
                   options={manufacturerOptions}
                   creatable
-                  createLabel={(q) => t('Add "{q}" as manufacturer', { q })}
+                  createLabel={(q) => t('Add "{q}"', { q })}
                   onCreateOption={(q) => {
                     const clean = q.trim();
                     if (!clean) return;
@@ -941,41 +961,55 @@ export function PharmacyMedicinesPage() {
                 />
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-foreground">
-                    {t('Schedule / Rx Type')}
+                  <label className="mb-1.5 block text-[13px] font-medium text-foreground/90">
+                    {t('Barcode (Optional)')}
                   </label>
-                  <select
-                    value={formData.schedule || 'SCHEDULE_H'}
-                    onChange={(e) => setFormData({ ...formData, schedule: e.target.value })}
-                    className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
-                  >
-                    <option value="SCHEDULE_H">Schedule H (Prescription Required)</option>
-                    <option value="SCHEDULE_G">Schedule G (Under Medical Supervision)</option>
-                    <option value="SCHEDULE_X">Schedule X (Narcotic / Controlled)</option>
-                    <option value="OTC">OTC (Over The Counter / General)</option>
-                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={formData.barcode || ''}
+                      onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                      placeholder={t('Scan or enter barcode')}
+                      className="flex-1 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScanTarget('form')}
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground transition-colors hover:border-primary/40 hover:text-primary active:scale-95"
+                      title={t('Scan box barcode')}
+                      aria-label={t('Scan box barcode')}
+                    >
+                      <ScanLine className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Section 2: Dual Unit Conversion */}
-            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
-              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-                <FaLayerGroup className="h-3.5 w-3.5 text-primary" />
-                {t('2. Packaging & Loose Unit Conversion')}
-              </h4>
+            {/* Packaging & Loose Unit Conversion */}
+            <div className="space-y-3 border-b border-border/70 pb-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  {t('Packaging & Unit Conversion')}
+                </h4>
+                <span className="text-xs text-muted">
+                  {t('Preview')}:{' '}
+                  <strong className="font-mono text-foreground">
+                    1 {formData.packUnit || 'PACK'} = {formData.packSize} {formData.dispensingUnit || 'UNITS'}
+                  </strong>
+                </span>
+              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Combobox
                   label={t('Pack Unit')}
                   placeholder={t('Select pack unit…')}
-                  searchPlaceholder={t('Search or add (STRIP, BOX, BOTTLE)…')}
+                  searchPlaceholder={t('Search or add (STRIP, BOX)…')}
                   value={formData.packUnit}
                   onChange={(val) => setFormData({ ...formData, packUnit: val.toUpperCase() })}
                   options={packUnitOptions}
                   creatable
                   clearable={false}
-                  createLabel={(q) => t('Add "{q}" as pack unit', { q: q.toUpperCase() })}
+                  createLabel={(q) => t('Add "{q}"', { q: q.toUpperCase() })}
                   onCreateOption={(q) => {
                     const clean = q.trim().toUpperCase();
                     if (!clean) return;
@@ -987,13 +1021,13 @@ export function PharmacyMedicinesPage() {
                 <Combobox
                   label={t('Dispensing Unit (Loose)')}
                   placeholder={t('Select loose unit…')}
-                  searchPlaceholder={t('Search or add (TAB, CAP, ML, PCS)…')}
+                  searchPlaceholder={t('Search or add (TAB, CAP, ML)…')}
                   value={formData.dispensingUnit}
                   onChange={(val) => setFormData({ ...formData, dispensingUnit: val.toUpperCase() })}
                   options={dispensingUnitOptions}
                   creatable
                   clearable={false}
-                  createLabel={(q) => t('Add "{q}" as loose unit', { q: q.toUpperCase() })}
+                  createLabel={(q) => t('Add "{q}"', { q: q.toUpperCase() })}
                   onCreateOption={(q) => {
                     const clean = q.trim().toUpperCase();
                     if (!clean) return;
@@ -1003,42 +1037,31 @@ export function PharmacyMedicinesPage() {
                 />
 
                 <Input
-                  label={t('Pack Size (Ratio)')}
+                  label={t('Pack Size (Conversion Ratio)')}
                   type="number"
                   min={1}
                   value={formData.packSize}
                   onChange={(e) => setFormData({ ...formData, packSize: Math.max(1, parseInt(e.target.value, 10) || 1) })}
                 />
               </div>
-
-              <div className="flex items-center gap-2 rounded-lg border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-xs text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
-                <span className="font-semibold">{t('Conversion Preview')}:</span>
-                <span className="font-mono font-bold">
-                  1 {formData.packUnit || 'PACK'} = {formData.packSize} {formData.dispensingUnit || 'UNITS'}
-                </span>
-                <span className="text-sky-700/80 dark:text-sky-300/80">
-                  · {t('Dispense either full packs or loose pieces.')}
-                </span>
-              </div>
             </div>
 
-            {/* Section 3: Pricing & Nepal IRD VAT Compliance */}
-            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
-              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-                <FaTags className="h-3.5 w-3.5 text-primary" />
-                {t('3. Nepal IRD Taxation & HS Code')}
+            {/* Taxation, Rack & Reorder */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                {t('Taxation, Shelf & Reorder')}
               </h4>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4 sm:items-end">
                 <Combobox
-                  label={t('Harmonized System (HS) Code')}
+                  label={t('HS Code (Nepal IRD)')}
                   placeholder={t('Select or add HS code…')}
-                  searchPlaceholder={t('Search or add (e.g. 3004.90.00)…')}
+                  searchPlaceholder={t('Search or add (3004.90.00)…')}
                   value={formData.hsCode || ''}
                   onChange={(val) => setFormData({ ...formData, hsCode: val })}
                   options={hsCodeOptions}
                   creatable
-                  createLabel={(q) => t('Add "{q}" as HS code', { q })}
+                  createLabel={(q) => t('Add "{q}"', { q })}
                   onCreateOption={(q) => {
                     const clean = q.trim();
                     if (!clean) return;
@@ -1047,7 +1070,34 @@ export function PharmacyMedicinesPage() {
                   }}
                 />
 
-                <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40">
+                <Combobox
+                  label={t('Rack / Shelf Location')}
+                  placeholder={t('Select or add rack…')}
+                  searchPlaceholder={t('Search or add (Rack A-1)…')}
+                  value={formData.rackLocation || ''}
+                  onChange={(val) => setFormData({ ...formData, rackLocation: val })}
+                  options={rackLocationOptions}
+                  creatable
+                  createLabel={(q) => t('Add "{q}"', { q })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim();
+                    if (!clean) return;
+                    setCustomRackLocations((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, rackLocation: clean }));
+                  }}
+                />
+
+                <Input
+                  label={t('Min Reorder (Units)')}
+                  type="number"
+                  min={1}
+                  value={formData.minStockLevel}
+                  onChange={(e) =>
+                    setFormData({ ...formData, minStockLevel: Math.max(1, parseInt(e.target.value, 10) || 1) })
+                  }
+                />
+
+                <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40">
                   <input
                     type="checkbox"
                     checked={formData.isVatApplicable}
@@ -1061,68 +1111,8 @@ export function PharmacyMedicinesPage() {
                     }
                     className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
                   />
-                  <span>{t('Apply 13% VAT (Skincare, Cosmetics, Devices)')}</span>
+                  <span>{t('13% VAT applicable')}</span>
                 </label>
-              </div>
-            </div>
-
-            {/* Section 4: Inventory & Shelf Rack Location */}
-            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
-              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-                <FaLocationDot className="h-3.5 w-3.5 text-primary" />
-                {t('4. Shelf Location & Stock Alerts')}
-              </h4>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Combobox
-                  label={t('Rack / Shelf Location')}
-                  placeholder={t('Select or add rack…')}
-                  searchPlaceholder={t('Search or add (e.g. Rack A-1, Fridge)…')}
-                  value={formData.rackLocation || ''}
-                  onChange={(val) => setFormData({ ...formData, rackLocation: val })}
-                  options={rackLocationOptions}
-                  creatable
-                  createLabel={(q) => t('Add "{q}" as location', { q })}
-                  onCreateOption={(q) => {
-                    const clean = q.trim();
-                    if (!clean) return;
-                    setCustomRackLocations((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
-                    setFormData((prev) => ({ ...prev, rackLocation: clean }));
-                  }}
-                />
-
-                <Input
-                  label={t('Min Reorder Level (Units)')}
-                  type="number"
-                  min={1}
-                  value={formData.minStockLevel}
-                  onChange={(e) =>
-                    setFormData({ ...formData, minStockLevel: Math.max(1, parseInt(e.target.value, 10) || 1) })
-                  }
-                />
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-foreground">
-                    {t('Barcode (Optional)')}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      value={formData.barcode || ''}
-                      onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                      placeholder={t('Scan or enter barcode')}
-                      className="font-mono flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setScanTarget('form')}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary transition-colors hover:bg-primary/15 active:scale-95"
-                      title={t('Scan box barcode')}
-                      aria-label={t('Scan box barcode')}
-                    >
-                      <ScanLine className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
               </div>
             </div>
           </form>

@@ -207,8 +207,8 @@ export function Combobox({
         </button>
 
         <DropdownPortal open={open} anchorRef={triggerRef} portalRef={portalRef}>
-          <div className="overflow-hidden rounded-xl border border-border/90 bg-surface shadow-popover">
-            <div className="flex items-center gap-2 border-b border-border px-2.5">
+          <div className="overflow-hidden rounded-lg border border-border/80 bg-surface shadow-lg">
+            <div className="flex items-center gap-2 border-b border-border/70 bg-surface-muted/30 px-3">
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted" aria-hidden />
               ) : (
@@ -228,7 +228,7 @@ export function Combobox({
                 }}
                 onKeyDown={onKeyDown}
                 placeholder={searchPlaceholder ?? placeholder}
-                className="h-9 w-full bg-transparent text-sm text-foreground placeholder:text-muted focus:outline-none"
+                className="h-9 w-full border-0 bg-transparent text-sm text-foreground shadow-none outline-none ring-0 placeholder:text-muted focus:border-0 focus:outline-none focus:ring-0"
               />
               {query && (
                 <button
@@ -245,7 +245,12 @@ export function Combobox({
                 </button>
               )}
             </div>
-            <ul id={listboxId} role="listbox" ref={listRef} className="max-h-60 overflow-y-auto py-1">
+            <ul
+              id={listboxId}
+              role="listbox"
+              ref={listRef}
+              className="max-h-56 overflow-y-auto p-1 [scrollbar-width:thin]"
+            >
               {loading && filtered.length === 0 ? (
                 <li className="px-3 py-2.5 text-sm text-muted">Searching…</li>
               ) : filtered.length === 0 && !canCreate ? (
