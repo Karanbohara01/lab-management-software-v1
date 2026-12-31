@@ -7,6 +7,7 @@ import type { PharmacyItem, CreatePharmacyItemRequest, PharmacyItemCategory, Pha
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Combobox } from '@/components/ui/Combobox';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
@@ -73,6 +74,75 @@ const DOSAGE_FORMS: PharmacyDosageForm[] = [
   'PIECE',
 ];
 
+const DEFAULT_MANUFACTURERS = [
+  'Deurali-Janta (DJPL)',
+  'Quest Pharma',
+  'Nepal Pharmaceuticals Lab (NPL)',
+  'Asian Pharma',
+  'Time Pharma',
+  'National Healthcare',
+  'Cipla',
+  'Sun Pharma',
+  'Galderma',
+  'Glenmark',
+  'Torrent',
+  'Lupin',
+  "Dr. Reddy's",
+  'Abbott',
+  'GSK',
+  'Mankind',
+  'Intas',
+  'Alkem',
+  'Zydus',
+];
+
+const DEFAULT_STRENGTHS = [
+  '100mg', '250mg', '500mg', '650mg', '1g',
+  '5ml', '10ml', '30ml', '60ml', '100ml', '200ml',
+  '0.5%', '1%', '2%', '5%', '10%',
+  '100mcg', '400IU', '1000IU',
+];
+
+const DEFAULT_PACK_UNITS = [
+  'STRIP', 'BOX', 'BOTTLE', 'TUBE', 'VIAL', 'AMPOULE',
+  'SACHET', 'JAR', 'PACK', 'BLISTER', 'INHALER', 'CAN', 'ROLL', 'PIECE',
+];
+
+const DEFAULT_DISPENSING_UNITS = [
+  'TAB', 'CAP', 'ML', 'GM', 'PCS', 'DROP', 'SACHET',
+  'VIAL', 'AMP', 'PUFF', 'UNIT', 'ROLL', 'TUBE',
+];
+
+const DEFAULT_RACK_LOCATIONS = [
+  'Rack A-1', 'Rack A-2', 'Rack B-1', 'Rack B-2',
+  'Drawer 1', 'Drawer 2', 'Drawer 3',
+  'Cold Storage / Fridge', 'Narcotics Safe', 'Skincare Display',
+  'OTC Counter', 'Surgical Bay',
+];
+
+const DEFAULT_HS_CODES: { value: string; label: string }[] = [
+  { value: '3004.90.00', label: '3004.90.00 — Medicines (0% VAT)' },
+  { value: '3304.99.00', label: '3304.99.00 — Skincare / Cosmetics (13% VAT)' },
+  { value: '3005.90.00', label: '3005.90.00 — Surgical Dressings & Bandages' },
+  { value: '2106.90.99', label: '2106.90.99 — Nutraceuticals / Supplements' },
+  { value: '3002.20.00', label: '3002.20.00 — Vaccines' },
+  { value: '9018.31.00', label: '9018.31.00 — Syringes & Medical Devices' },
+];
+
+function mergeUniqueStrings(defaults: string[], existing: (string | null | undefined)[], custom: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...defaults, ...existing, ...custom]) {
+    const val = (raw ?? '').trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+  }
+  return out;
+}
+
 export function PharmacyMedicinesPage() {
   const t = useT();
   const toast = useToast();
@@ -86,6 +156,14 @@ export function PharmacyMedicinesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PharmacyItem | null>(null);
 
+  // Inline custom options created directly from the Add/Edit Medicine modal
+  const [customManufacturers, setCustomManufacturers] = useState<string[]>([]);
+  const [customStrengths, setCustomStrengths] = useState<string[]>([]);
+  const [customPackUnits, setCustomPackUnits] = useState<string[]>([]);
+  const [customDispensingUnits, setCustomDispensingUnits] = useState<string[]>([]);
+  const [customRackLocations, setCustomRackLocations] = useState<string[]>([]);
+  const [customHsCodes, setCustomHsCodes] = useState<string[]>([]);
+
   // Thermal Label State
   const [thermalModalOpen, setThermalModalOpen] = useState(false);
   const [thermalItems, setThermalItems] = useState<PharmacyThermalLabelData[]>([]);
@@ -96,6 +174,70 @@ export function PharmacyMedicinesPage() {
   );
 
   const items = page?.content ?? [];
+
+  const manufacturerOptions = useMemo(
+    () =>
+      mergeUniqueStrings(
+        DEFAULT_MANUFACTURERS,
+        items.map((i) => i.manufacturer),
+        customManufacturers
+      ).map((v) => ({ value: v, label: v })),
+    [items, customManufacturers]
+  );
+
+  const strengthOptions = useMemo(
+    () =>
+      mergeUniqueStrings(
+        DEFAULT_STRENGTHS,
+        items.map((i) => i.strength),
+        customStrengths
+      ).map((v) => ({ value: v, label: v })),
+    [items, customStrengths]
+  );
+
+  const packUnitOptions = useMemo(
+    () =>
+      mergeUniqueStrings(
+        DEFAULT_PACK_UNITS,
+        items.map((i) => i.packUnit?.toUpperCase()),
+        customPackUnits
+      ).map((v) => ({ value: v, label: v })),
+    [items, customPackUnits]
+  );
+
+  const dispensingUnitOptions = useMemo(
+    () =>
+      mergeUniqueStrings(
+        DEFAULT_DISPENSING_UNITS,
+        items.map((i) => i.dispensingUnit?.toUpperCase()),
+        customDispensingUnits
+      ).map((v) => ({ value: v, label: v })),
+    [items, customDispensingUnits]
+  );
+
+  const rackLocationOptions = useMemo(
+    () =>
+      mergeUniqueStrings(
+        DEFAULT_RACK_LOCATIONS,
+        items.map((i) => i.rackLocation),
+        customRackLocations
+      ).map((v) => ({ value: v, label: v })),
+    [items, customRackLocations]
+  );
+
+  const hsCodeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of DEFAULT_HS_CODES) map.set(h.value, h.label);
+    for (const i of items) {
+      const code = (i.hsCode ?? '').trim();
+      if (code && !map.has(code)) map.set(code, code);
+    }
+    for (const c of customHsCodes) {
+      const code = c.trim();
+      if (code && !map.has(code)) map.set(code, code);
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [items, customHsCodes]);
 
   // Filtered by category
   const filteredItems = useMemo(() => {
@@ -687,53 +829,53 @@ export function PharmacyMedicinesPage() {
           open={true}
           onClose={() => setIsModalOpen(false)}
           title={editingItem ? t('Edit Medicine / Product') : t('Add New Medicine / Product')}
-          description={t('Configure pharmaceutical details, dual packaging conversion, VAT rate and rack location.')}
+          description={t('Select from standardized lists or add custom values inline — pack units, manufacturers, strengths, HS codes & rack locations.')}
           size="lg"
+          footer={
+            <div className="flex w-full items-center justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button type="submit" form="pharmacy-medicine-form" className="gap-1.5">
+                <FaCheck className="h-3 w-3" />
+                {editingItem ? t('Save Changes') : t('Create Medicine / Product')}
+              </Button>
+            </div>
+          }
         >
-          <form onSubmit={handleSubmit} className="space-y-4 p-2 text-xs">
+          <form id="pharmacy-medicine-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
             {/* Section 1: Basic Identity */}
-            <div className="rounded-xl border border-border p-3.5 space-y-3 bg-surface-muted/20">
-              <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
+              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
                 <FaCapsules className="h-3.5 w-3.5 text-primary" />
                 {t('1. Product Identity & Classification')}
               </h4>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Brand / Trade Name')} *
-                  </label>
-                  <Input
-                    required
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder={t('e.g. Azithral 500, Cetaphil Cleanser')}
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Generic / Chemical Composition')}
-                  </label>
-                  <Input
-                    value={formData.genericName || ''}
-                    onChange={(e) => setFormData({ ...formData, genericName: e.target.value })}
-                    placeholder={t('e.g. Azithromycin 500mg')}
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
+                <Input
+                  label={`${t('Brand / Trade Name')} *`}
+                  required
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder={t('e.g. Azithral 500, Cetaphil Cleanser')}
+                />
+                <Input
+                  label={t('Generic / Chemical Composition')}
+                  value={formData.genericName || ''}
+                  onChange={(e) => setFormData({ ...formData, genericName: e.target.value })}
+                  placeholder={t('e.g. Azithromycin 500mg')}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="font-bold text-foreground block mb-1">
+                  <label className="mb-1 block text-xs font-medium text-foreground">
                     {t('Category')}
                   </label>
                   <select
                     value={formData.category}
                     onChange={(e) => handleCategoryChange(e.target.value as PharmacyItemCategory)}
-                    className="w-full rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -744,7 +886,7 @@ export function PharmacyMedicinesPage() {
                 </div>
 
                 <div>
-                  <label className="font-bold text-foreground block mb-1">
+                  <label className="mb-1 block text-xs font-medium text-foreground">
                     {t('Dosage Form')}
                   </label>
                   <select
@@ -752,7 +894,7 @@ export function PharmacyMedicinesPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, dosageForm: e.target.value as PharmacyDosageForm })
                     }
-                    className="w-full rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
                   >
                     {DOSAGE_FORMS.map((d) => (
                       <option key={d} value={d}>
@@ -762,40 +904,50 @@ export function PharmacyMedicinesPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Strength / Concentration')}
-                  </label>
-                  <Input
-                    value={formData.strength || ''}
-                    onChange={(e) => setFormData({ ...formData, strength: e.target.value })}
-                    placeholder={t('e.g. 500mg, 100ml, 5%')}
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
+                <Combobox
+                  label={t('Strength / Concentration')}
+                  placeholder={t('Select or add…')}
+                  searchPlaceholder={t('Search or add (e.g. 500mg, 5%)…')}
+                  value={formData.strength || ''}
+                  onChange={(val) => setFormData({ ...formData, strength: val })}
+                  options={strengthOptions}
+                  creatable
+                  createLabel={(q) => t('Add "{q}" as strength', { q })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim();
+                    if (!clean) return;
+                    setCustomStrengths((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, strength: clean }));
+                  }}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Manufacturer / Brand Company')}
-                  </label>
-                  <Input
-                    value={formData.manufacturer || ''}
-                    onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-                    placeholder={t('e.g. Cipla, Sun Pharma, Galderma')}
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
+                <Combobox
+                  label={t('Manufacturer / Brand Company')}
+                  placeholder={t('Select or add manufacturer…')}
+                  searchPlaceholder={t('Search or add (e.g. DJPL, Cipla)…')}
+                  value={formData.manufacturer || ''}
+                  onChange={(val) => setFormData({ ...formData, manufacturer: val })}
+                  options={manufacturerOptions}
+                  creatable
+                  createLabel={(q) => t('Add "{q}" as manufacturer', { q })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim();
+                    if (!clean) return;
+                    setCustomManufacturers((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, manufacturer: clean }));
+                  }}
+                />
 
                 <div>
-                  <label className="font-bold text-foreground block mb-1">
+                  <label className="mb-1 block text-xs font-medium text-foreground">
                     {t('Schedule / Rx Type')}
                   </label>
                   <select
                     value={formData.schedule || 'SCHEDULE_H'}
                     onChange={(e) => setFormData({ ...formData, schedule: e.target.value })}
-                    className="w-full rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
                   >
                     <option value="SCHEDULE_H">Schedule H (Prescription Required)</option>
                     <option value="SCHEDULE_G">Schedule G (Under Medical Supervision)</option>
@@ -807,137 +959,150 @@ export function PharmacyMedicinesPage() {
             </div>
 
             {/* Section 2: Dual Unit Conversion */}
-            <div className="rounded-xl border border-border p-3.5 space-y-3 bg-surface-muted/20">
-              <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
+              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
                 <FaLayerGroup className="h-3.5 w-3.5 text-primary" />
                 {t('2. Packaging & Loose Unit Conversion')}
               </h4>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Pack Unit (e.g. Strip / Box / Bottle)')}
-                  </label>
-                  <Input
-                    value={formData.packUnit}
-                    onChange={(e) => setFormData({ ...formData, packUnit: e.target.value.toUpperCase() })}
-                    placeholder={t('STRIP, BOTTLE, BOX')}
-                    className="text-xs uppercase h-8 rounded-xl font-bold"
-                  />
-                </div>
+                <Combobox
+                  label={t('Pack Unit')}
+                  placeholder={t('Select pack unit…')}
+                  searchPlaceholder={t('Search or add (STRIP, BOX, BOTTLE)…')}
+                  value={formData.packUnit}
+                  onChange={(val) => setFormData({ ...formData, packUnit: val.toUpperCase() })}
+                  options={packUnitOptions}
+                  creatable
+                  clearable={false}
+                  createLabel={(q) => t('Add "{q}" as pack unit', { q: q.toUpperCase() })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim().toUpperCase();
+                    if (!clean) return;
+                    setCustomPackUnits((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, packUnit: clean }));
+                  }}
+                />
 
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Dispensing Unit (Loose Unit)')}
-                  </label>
-                  <Input
-                    value={formData.dispensingUnit}
-                    onChange={(e) =>
-                      setFormData({ ...formData, dispensingUnit: e.target.value.toUpperCase() })
-                    }
-                    placeholder={t('TAB, CAP, ML, PCS')}
-                    className="text-xs uppercase h-8 rounded-xl font-bold"
-                  />
-                </div>
+                <Combobox
+                  label={t('Dispensing Unit (Loose)')}
+                  placeholder={t('Select loose unit…')}
+                  searchPlaceholder={t('Search or add (TAB, CAP, ML, PCS)…')}
+                  value={formData.dispensingUnit}
+                  onChange={(val) => setFormData({ ...formData, dispensingUnit: val.toUpperCase() })}
+                  options={dispensingUnitOptions}
+                  creatable
+                  clearable={false}
+                  createLabel={(q) => t('Add "{q}" as loose unit', { q: q.toUpperCase() })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim().toUpperCase();
+                    if (!clean) return;
+                    setCustomDispensingUnits((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, dispensingUnit: clean }));
+                  }}
+                />
 
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Pack Size (Conversion Ratio)')}
-                  </label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={formData.packSize}
-                    onChange={(e) => setFormData({ ...formData, packSize: parseInt(e.target.value) || 1 })}
-                    className="text-xs h-8 rounded-xl font-bold"
-                  />
-                </div>
+                <Input
+                  label={t('Pack Size (Ratio)')}
+                  type="number"
+                  min={1}
+                  value={formData.packSize}
+                  onChange={(e) => setFormData({ ...formData, packSize: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                />
               </div>
 
-              <div className="rounded-xl bg-blue-50/70 p-2 text-[11px] text-blue-900 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200/80">
-                💡 <strong>Conversion Preview:</strong> 1 {formData.packUnit || 'PACK'} ={' '}
-                {formData.packSize} {formData.dispensingUnit || 'UNITS'}. Pharmacists can dispense either full packs or loose pieces.
+              <div className="flex items-center gap-2 rounded-lg border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-xs text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200">
+                <span className="font-semibold">{t('Conversion Preview')}:</span>
+                <span className="font-mono font-bold">
+                  1 {formData.packUnit || 'PACK'} = {formData.packSize} {formData.dispensingUnit || 'UNITS'}
+                </span>
+                <span className="text-sky-700/80 dark:text-sky-300/80">
+                  · {t('Dispense either full packs or loose pieces.')}
+                </span>
               </div>
             </div>
 
             {/* Section 3: Pricing & Nepal IRD VAT Compliance */}
-            <div className="rounded-xl border border-border p-3.5 space-y-3 bg-surface-muted/20">
-              <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
+              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
                 <FaTags className="h-3.5 w-3.5 text-primary" />
                 {t('3. Nepal IRD Taxation & HS Code')}
               </h4>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Harmonized System (HS) Code')}
-                  </label>
-                  <Input
-                    value={formData.hsCode || ''}
-                    onChange={(e) => setFormData({ ...formData, hsCode: e.target.value })}
-                    placeholder={t('3004.90.00 (Medicines) or 3304.99.00 (Cosmetics)')}
-                    className="text-xs font-mono h-8 rounded-xl"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+                <Combobox
+                  label={t('Harmonized System (HS) Code')}
+                  placeholder={t('Select or add HS code…')}
+                  searchPlaceholder={t('Search or add (e.g. 3004.90.00)…')}
+                  value={formData.hsCode || ''}
+                  onChange={(val) => setFormData({ ...formData, hsCode: val })}
+                  options={hsCodeOptions}
+                  creatable
+                  createLabel={(q) => t('Add "{q}" as HS code', { q })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim();
+                    if (!clean) return;
+                    setCustomHsCodes((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, hsCode: clean }));
+                  }}
+                />
 
-                <div className="flex items-center gap-3 pt-5">
-                  <label className="flex items-center gap-2 cursor-pointer font-bold text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={formData.isVatApplicable}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          isVatApplicable: e.target.checked,
-                          vatPercentage: e.target.checked ? 13 : 0,
-                          hsCode: e.target.checked ? '3304.99.00' : '3004.90.00',
-                        })
-                      }
-                      className="rounded border-border text-primary focus:ring-primary h-4 w-4"
-                    />
-                    <span>{t('Apply 13% VAT (Skincare, Cosmetics, Devices)')}</span>
-                  </label>
-                </div>
+                <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40">
+                  <input
+                    type="checkbox"
+                    checked={formData.isVatApplicable}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        isVatApplicable: e.target.checked,
+                        vatPercentage: e.target.checked ? 13 : 0,
+                        hsCode: e.target.checked ? '3304.99.00' : '3004.90.00',
+                      })
+                    }
+                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                  />
+                  <span>{t('Apply 13% VAT (Skincare, Cosmetics, Devices)')}</span>
+                </label>
               </div>
             </div>
 
             {/* Section 4: Inventory & Shelf Rack Location */}
-            <div className="rounded-xl border border-border p-3.5 space-y-3 bg-surface-muted/20">
-              <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <div className="rounded-xl border border-border bg-surface-muted/20 p-4 space-y-3.5">
+              <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
                 <FaLocationDot className="h-3.5 w-3.5 text-primary" />
                 {t('4. Shelf Location & Stock Alerts')}
               </h4>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Rack / Shelf Location')}
-                  </label>
-                  <Input
-                    value={formData.rackLocation || ''}
-                    onChange={(e) => setFormData({ ...formData, rackLocation: e.target.value })}
-                    placeholder={t('e.g. Rack A-1, Drawer 3, Refrigerator')}
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
+                <Combobox
+                  label={t('Rack / Shelf Location')}
+                  placeholder={t('Select or add rack…')}
+                  searchPlaceholder={t('Search or add (e.g. Rack A-1, Fridge)…')}
+                  value={formData.rackLocation || ''}
+                  onChange={(val) => setFormData({ ...formData, rackLocation: val })}
+                  options={rackLocationOptions}
+                  creatable
+                  createLabel={(q) => t('Add "{q}" as location', { q })}
+                  onCreateOption={(q) => {
+                    const clean = q.trim();
+                    if (!clean) return;
+                    setCustomRackLocations((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setFormData((prev) => ({ ...prev, rackLocation: clean }));
+                  }}
+                />
+
+                <Input
+                  label={t('Min Reorder Level (Units)')}
+                  type="number"
+                  min={1}
+                  value={formData.minStockLevel}
+                  onChange={(e) =>
+                    setFormData({ ...formData, minStockLevel: Math.max(1, parseInt(e.target.value, 10) || 1) })
+                  }
+                />
 
                 <div>
-                  <label className="font-bold text-foreground block mb-1">
-                    {t('Min Reorder Level (Units)')}
-                  </label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={formData.minStockLevel}
-                    onChange={(e) =>
-                      setFormData({ ...formData, minStockLevel: parseInt(e.target.value) || 1 })
-                    }
-                    className="text-xs h-8 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-foreground block mb-1">
+                  <label className="mb-1 block text-xs font-medium text-foreground">
                     {t('Barcode (Optional)')}
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -945,31 +1110,20 @@ export function PharmacyMedicinesPage() {
                       value={formData.barcode || ''}
                       onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
                       placeholder={t('Scan or enter barcode')}
-                      className="text-xs font-mono h-8 rounded-xl flex-1"
+                      className="font-mono flex-1"
                     />
                     <button
                       type="button"
                       onClick={() => setScanTarget('form')}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary active:scale-95"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary transition-colors hover:bg-primary/15 active:scale-95"
                       title={t('Scan box barcode')}
                       aria-label={t('Scan box barcode')}
                     >
-                      <ScanLine className="h-3.5 w-3.5" />
+                      <ScanLine className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
               </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)} className="h-8 text-xs font-bold rounded-xl">
-                {t('Cancel')}
-              </Button>
-              <Button type="submit" className="h-8 text-xs font-bold rounded-xl gap-1.5">
-                <FaCheck className="h-3 w-3" />
-                {editingItem ? t('Save Changes') : t('Create Medicine / Product')}
-              </Button>
             </div>
           </form>
         </Modal>
