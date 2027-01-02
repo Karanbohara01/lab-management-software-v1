@@ -496,7 +496,7 @@ export function RadiologyReportingPage() {
       : null;
 
   return (
-    <div className="min-h-screen bg-neutral-900 text-neutral-100 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <div data-print-hide>
         <RadiologyHeader />
       </div>
@@ -504,22 +504,22 @@ export function RadiologyReportingPage() {
       {/* Workstation Container */}
       <main className="flex-1 flex flex-col p-3 lg:p-4 gap-3 max-w-[1920px] w-full mx-auto overflow-hidden">
         {/* Top Control Bar */}
-        <div data-print-hide className="bg-neutral-800/90 border border-neutral-700 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div data-print-hide className="bg-surface border border-border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => navigate('/app/radiology')}
-              className="p-1.5 text-neutral-400 hover:text-white bg-neutral-700/50 hover:bg-neutral-700 rounded-lg transition-colors"
+              className="p-1.5 text-muted hover:text-foreground bg-surface-muted hover:bg-surface-muted/80 border border-border rounded-lg transition-colors"
               title={t('Back to Worklist')}
             >
               <FaArrowLeft />
             </button>
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-neutral-400">{t('Order')}:</span>
+              <span className="font-medium text-muted">{t('Order')}:</span>
               <select
                 value={selectedOrderId || ''}
                 onChange={(e) => requestSelectOrder(parseInt(e.target.value, 10))}
-                className="px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 font-medium focus:outline-none focus:border-cyan-500"
+                className="px-3 py-1.5 bg-surface border border-border rounded-lg text-foreground font-medium focus:outline-none focus:border-primary"
               >
                 {orders.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -533,12 +533,12 @@ export function RadiologyReportingPage() {
 
           {/* Template Quick Populator */}
           <div className="flex items-center gap-2">
-            <FaSliders className="text-cyan-400" />
-            <span className="font-semibold text-neutral-300">{t('Quick Template')}:</span>
+            <FaSliders className="text-muted" />
+            <span className="font-medium text-muted">{t('Quick Template')}:</span>
             <select
               value={selectedTemplateId}
               onChange={(e) => handleApplyTemplate(e.target.value)}
-              className="px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 text-xs focus:outline-none focus:border-cyan-500"
+              className="px-3 py-1.5 bg-surface border border-border rounded-lg text-foreground text-xs focus:outline-none focus:border-primary"
             >
               <option value="">{t('-- Choose Pre-configured Template --')}</option>
               {templates.map((tpl) => (
@@ -556,7 +556,7 @@ export function RadiologyReportingPage() {
               disabled={saving || !canReport || !study}
               title={canReport ? undefined : t('Requires RADIOLOGY_REPORT permission')}
               onClick={() => handleSaveReport('DRAFT')}
-              className="px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-neutral-200 rounded-xl font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="px-3 py-1.5 bg-surface hover:bg-surface-muted border border-border text-foreground rounded-lg font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <FaFloppyDisk />
               {t('Save Draft')}
@@ -566,7 +566,7 @@ export function RadiologyReportingPage() {
               disabled={saving || !canVerify || !study}
               title={canVerify ? undefined : t('Requires RADIOLOGY_VERIFY permission')}
               onClick={() => handleSaveReport('FINAL')}
-              className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold shadow-md flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="px-4 py-1.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <FaCircleCheck />
               {t('Sign Off & Verify')}
@@ -575,7 +575,7 @@ export function RadiologyReportingPage() {
               type="button"
               onClick={handlePrint}
               disabled={!study}
-              className="px-3 py-1.5 bg-white text-neutral-900 hover:bg-neutral-200 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50"
+              className="px-3 py-1.5 bg-surface hover:bg-surface-muted border border-border text-foreground rounded-lg font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <FaPrint />
               {t('Print Report')}
@@ -585,7 +585,7 @@ export function RadiologyReportingPage() {
 
         {/* Success Alert Banner */}
         {successMessage && (
-          <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2">
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2">
             <FaCircleCheck />
             {successMessage}
           </div>
