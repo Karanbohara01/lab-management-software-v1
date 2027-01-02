@@ -3,7 +3,8 @@ import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
-import { getLocale, LOCALE_TAG, translate, useT } from '@/i18n';
+import { useT, getLocale, LOCALE_TAG, translate } from '@/i18n';
+import dashboardLabBanner from '@/assets/dashboard-lab-banner.jpg';
 
 export type DashboardRange = 1 | 7 | 30;
 const RANGES: { value: DashboardRange; label: string }[] = [
@@ -69,8 +70,14 @@ export function DashboardHeader({
   });
 
   return (
-    <div className="mb-4 flex flex-col gap-3.5 rounded-2xl border border-sky-200/70 bg-sky-50/85 px-5 py-4 dark:border-border dark:bg-surface lg:flex-row lg:items-center lg:justify-between">
-      <div className="min-w-0">
+    <div className="relative mb-4 flex flex-col gap-3.5 overflow-hidden rounded-2xl border border-border bg-surface px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+      <img
+        src={dashboardLabBanner}
+        alt=""
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-auto max-w-[46%] select-none object-cover object-right opacity-85 dark:opacity-15 sm:block"
+      />
+      <div className="relative z-10 min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
             {greeting()}
@@ -86,7 +93,7 @@ export function DashboardHeader({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="relative z-10 flex flex-wrap items-center gap-2">
         {range != null && onRangeChange && (
           <div className="inline-flex rounded-xl border border-border/80 bg-surface p-0.5 shadow-xs">
             {RANGES.map((r) => {

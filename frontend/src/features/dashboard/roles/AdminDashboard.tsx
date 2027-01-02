@@ -330,20 +330,21 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
-              className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-sky-200/70 bg-sky-50/75 p-4 text-left transition-all hover:border-sky-300 hover:shadow-sm dark:border-border dark:bg-surface sm:p-5 cursor-pointer"
+              className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-all hover:border-foreground/25 hover:shadow-sm sm:p-5 cursor-pointer"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-foreground">
                 <FlatDashPatientsIcon className="h-5 w-5 text-sky-600 dark:text-sky-400" />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="relative z-10 min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-muted-foreground">{t('Patients registered today')}</div>
                 <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-foreground">
                   <AnimatedNumber value={summary.todayPatients} />
                 </div>
-                <div className="mt-1 truncate text-xs font-medium text-sky-700 dark:text-sky-400">
+                <div className="mt-1 truncate text-xs text-muted-foreground">
                   {t('{count} appointments today', { count: summary.todayAppointments })}
                 </div>
               </div>
+              <FlatDashPatientsIcon className="pointer-events-none absolute -bottom-2 -right-2 h-16 w-16 text-foreground/[0.045]" />
             </motion.button>
 
             {canOpd && (
@@ -538,20 +539,21 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 whileHover={skipMotion ? undefined : { y: -2 }}
                 whileTap={skipMotion ? undefined : { scale: 0.985 }}
                 transition={SPRING_SNAPPY}
-                className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-emerald-200/70 bg-emerald-50/75 p-4 text-left transition-all hover:border-emerald-300 hover:shadow-sm dark:border-border dark:bg-surface sm:p-5 cursor-pointer"
+                className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-all hover:border-foreground/25 hover:shadow-sm sm:p-5 cursor-pointer"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-foreground">
                   <FlatDashPharmacyIcon className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="relative z-10 min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-muted-foreground">{t('Pending Prescriptions')}</div>
                   <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-foreground">
                     <AnimatedNumber value={hospitalQ.data?.pharmacyPendingPrescriptions ?? 0} />
                   </div>
-                  <div className="mt-1 truncate text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
                     {t('{count} dispensed bills', { count: hospitalQ.data?.pharmacyTotalSales ?? 0 })}
                   </div>
                 </div>
+                <FlatDashPharmacyIcon className="pointer-events-none absolute -bottom-2 -right-2 h-16 w-16 text-foreground/[0.045]" />
               </motion.button>
             )}
 
@@ -562,23 +564,24 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 whileHover={skipMotion ? undefined : { y: -2 }}
                 whileTap={skipMotion ? undefined : { scale: 0.985 }}
                 transition={SPRING_SNAPPY}
-                className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-amber-200/70 bg-amber-50/75 p-4 text-left transition-all hover:border-amber-300 hover:shadow-sm dark:border-border dark:bg-surface sm:p-5 cursor-pointer"
+                className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-all hover:border-foreground/25 hover:shadow-sm sm:p-5 cursor-pointer"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-foreground">
                   <FlatDashLabIcon className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="relative z-10 min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-muted-foreground">{t('Lab Orders Today')}</div>
                   <div className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-foreground">
                     <AnimatedNumber value={summary.todayOrders} />
                   </div>
-                  <div className="mt-1 truncate text-xs font-medium text-amber-700 dark:text-amber-400">
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
                     {t('{reports} reports · {samples} in lab', {
                       reports: summary.reportsToday,
                       samples: summary.samplesInLab,
                     })}
                   </div>
                 </div>
+                <FlatDashLabIcon className="pointer-events-none absolute -bottom-2 -right-2 h-16 w-16 text-foreground/[0.045]" />
               </motion.button>
             )}
 
@@ -588,22 +591,23 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
-              className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-violet-200/70 bg-violet-50/75 p-4 text-left transition-all hover:border-violet-300 hover:shadow-sm dark:border-border dark:bg-surface sm:p-5 cursor-pointer"
+              className="group relative flex min-w-0 items-start gap-3.5 overflow-hidden rounded-2xl border border-border bg-surface p-4 text-left transition-all hover:border-foreground/25 hover:shadow-sm sm:p-5 cursor-pointer"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-foreground">
                 <FlatDashRevenueIcon className="h-5 w-5 text-violet-600 dark:text-violet-400" />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="relative z-10 min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-muted-foreground">{t("Today's revenue")}</div>
                 <div className="mt-1 whitespace-nowrap text-lg font-bold tracking-tight tabular-nums text-foreground xl:text-xl">
                   <AnimatedNumber value={summary.todayRevenue} format={formatMoney} />
                 </div>
-                <div className={cn('mt-1 truncate text-xs font-medium tabular-nums', duesAmount > 0 ? 'text-danger' : 'text-violet-700 dark:text-violet-400')}>
+                <div className={cn('mt-1 truncate text-xs tabular-nums', duesAmount > 0 ? 'font-medium text-danger' : 'text-muted-foreground')}>
                   {duesAmount > 0
                     ? t('{amount} outstanding', { amount: formatMoney(duesAmount) })
                     : t('All departments')}
                 </div>
               </div>
+              <FlatDashRevenueIcon className="pointer-events-none absolute -bottom-2 -right-2 h-16 w-16 text-foreground/[0.045]" />
             </motion.button>
           </div>
 
