@@ -30,6 +30,7 @@ const DEFAULT_OPEN_HOSPITAL = new Set([
   'Dental & Oral Surgery',
   'Dermatology',
   'Physiotherapy & Rehab',
+  'IVF & Fertility',
   'Pharmacy',
   'Finance',
 ]);

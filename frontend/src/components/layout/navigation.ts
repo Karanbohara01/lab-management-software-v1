@@ -168,6 +168,17 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    heading: 'IVF & Fertility',
+    items: [
+      { label: 'Couples & Cycles', to: '/app/ivf', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+      { label: 'Stimulation Chart', to: '/app/ivf/stimulation', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+      { label: 'Embryology Lab', to: '/app/ivf/embryology', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+      { label: 'Andrology & Prep', to: '/app/ivf/andrology', icon: FlatSampleTubeIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+      { label: 'Cryo Tank (LN₂)', to: '/app/ivf/cryo', icon: FlatOpsInventoryIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+      { label: 'Dual Consents', to: '/app/ivf/consents', icon: FlatLabReportIcon, anyPermission: [PERMISSIONS.IVF_READ] },
+    ],
+  },
+  {
     heading: 'Laboratory',
     items: [
       { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },

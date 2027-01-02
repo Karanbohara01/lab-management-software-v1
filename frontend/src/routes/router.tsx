@@ -146,6 +146,13 @@ export const router = createBrowserRouter([
       route('physiotherapy/catalog', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
       route('physiotherapy/payouts', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
 
+      route('ivf', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+      route('ivf/stimulation', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+      route('ivf/embryology', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+      route('ivf/andrology', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+      route('ivf/cryo', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+      route('ivf/consents', lazyPage(() => import('@/features/ivf/IvfWorkspacePage'), 'IvfWorkspacePage'), [P.IVF_READ]),
+
       route('hmis-report', lazyPage(() => import('@/features/hmis/HmisMonthlyReportPage'), 'HmisMonthlyReportPage'), [P.REPORT_READ, P.OPD_READ, P.IPD_READ, P.PHYSIO_READ, P.DENTAL_READ, P.DERMATOLOGY_READ, P.REPORTING_READ]),
 
       route('billing-counter', lazyPage(() => import('@/features/billing/BillingCounterPage'), 'BillingCounterPage'), [P.INVOICE_READ]),
