@@ -75,7 +75,7 @@ export function DashboardHeader({
         src={dashboardLabBanner}
         alt=""
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-auto max-w-[46%] select-none object-cover object-right opacity-85 dark:opacity-15 sm:block"
+        className="pointer-events-none absolute inset-y-0 right-[34%] hidden h-full w-auto select-none object-contain object-center opacity-90 dark:opacity-15 xl:block"
       />
       <div className="relative z-10 min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
