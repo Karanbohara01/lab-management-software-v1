@@ -47,7 +47,7 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
-import { NorwoodLudwigPicker } from './DermInfographics';
+import { FitzpatrickFacePicker, NorwoodLudwigPicker, hasCsvValue, toggleCsvValue } from './DermInfographics';
 import { DermPhotoCard } from './DermPhotoCard';
 import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 import { DermScoringModal } from './DermScoringModal';
@@ -78,14 +78,6 @@ function isoDatePlusDays(days: number): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-}
-
-function appendChipValue(current: string, chip: string): string {
-  const trimmed = current.trim();
-  if (!trimmed) return chip;
-  const parts = trimmed.split(/,\s*/).map((s) => s.toLowerCase());
-  if (parts.includes(chip.toLowerCase())) return trimmed;
-  return `${trimmed}, ${chip}`;
 }
 
 export function DermatologyEmrPage() {
@@ -233,7 +225,7 @@ export function DermatologyEmrPage() {
   );
 
   const selectedFitz = useMemo(
-    () => FITZPATRICK_SCALE.find((f) => f.value === fitzpatrickType) ?? FITZPATRICK_SCALE[3] ?? null,
+    () => FITZPATRICK_SCALE.find((f) => f.value === fitzpatrickType) ?? null,
     [fitzpatrickType],
   );
 
@@ -781,10 +773,21 @@ export function DermatologyEmrPage() {
               description={t('Document Fitzpatrick phototype, lesion morphology, dermoscopy findings, and AM/PM home-care regimen.')}
             />
             <CardBody className="space-y-5">
-              {/* Visual Fitzpatrick I-VI Phototype Swatch Picker */}
-              <div className="space-y-2">
+              {/* Visual Fitzpatrick I-VI Phototype Face Picker */}
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-foreground">{t('Fitzpatrick Skin Phototype (I–VI)')}</label>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-semibold text-foreground">{t('Fitzpatrick Skin Phototype (I–VI)')}</label>
+                    {fitzpatrickType && (
+                      <button
+                        type="button"
+                        onClick={() => setFitzpatrickType('')}
+                        className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground transition-colors"
+                      >
+                        {t('Clear')}
+                      </button>
+                    )}
+                  </div>
                   {selectedFitz?.pihRisk === 'HIGH' && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                       <AlertTriangle className="h-3 w-3" aria-hidden />
@@ -792,34 +795,11 @@ export function DermatologyEmrPage() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                  {FITZPATRICK_SCALE.map((f) => {
-                    const selected = fitzpatrickType === f.value;
-                    return (
-                      <button
-                        key={f.value}
-                        type="button"
-                        onClick={() => setFitzpatrickType(f.value)}
-                        className={`flex flex-col items-start overflow-hidden rounded-lg border text-left transition-colors ${
-                          selected
-                            ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                            : 'border-border bg-surface hover:border-primary/40'
-                        }`}
-                      >
-                        <div
-                          className="h-3.5 w-full border-b border-black/10"
-                          style={{ backgroundColor: f.swatch }}
-                        />
-                        <div className="p-2.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-foreground">Type {f.shortLabel}</span>
-                          </div>
-                          <span className="mt-1 block text-[10px] leading-snug text-muted">{f.description}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                <FitzpatrickFacePicker
+                  options={FITZPATRICK_SCALE}
+                  value={fitzpatrickType}
+                  onChange={setFitzpatrickType}
+                />
                 {selectedFitz && (
                   <div className="rounded-lg border border-border bg-surface-muted/50 px-3 py-2 text-[11px] text-muted">
                     <strong className="text-foreground">Selected: Type {selectedFitz.shortLabel}</strong>
@@ -846,15 +826,28 @@ export function DermatologyEmrPage() {
                   ])}
                 />
                 <div className="space-y-2 sm:col-span-2">
-                  <Input
-                    label={t('Hair & Scalp Assessment')}
-                    value={hairScalpType}
-                    onChange={(e) => setHairScalpType(e.target.value)}
-                    placeholder="Norwood III / Ludwig II / Seborrheic scalp"
-                  />
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="flex-1">
+                      <Input
+                        label={t('Hair & Scalp Assessment')}
+                        value={hairScalpType}
+                        onChange={(e) => setHairScalpType(e.target.value)}
+                        placeholder="Norwood III / Ludwig II / Seborrheic scalp"
+                      />
+                    </div>
+                    {hairScalpType.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setHairScalpType('')}
+                        className="mb-1 rounded-lg border border-border bg-surface-muted px-2.5 py-2 text-xs font-medium text-muted hover:text-foreground transition-colors"
+                      >
+                        {t('Clear')}
+                      </button>
+                    )}
+                  </div>
                   <NorwoodLudwigPicker
                     value={hairScalpType}
-                    onSelect={(stage) => setHairScalpType((prev) => appendChipValue(prev, stage.id))}
+                    onToggle={(stage) => setHairScalpType((prev) => toggleCsvValue(prev, stage.id))}
                   />
                 </div>
               </div>
@@ -868,16 +861,24 @@ export function DermatologyEmrPage() {
                     placeholder="Bilateral malar cheeks, forehead, chin / frontal scalp"
                   />
                   <div className="flex flex-wrap gap-1">
-                    {LESION_LOCATION_CHIPS.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setLesionLocation((prev) => appendChipValue(prev, chip))}
-                        className="rounded-md border border-border bg-surface-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted hover:border-rose-400 hover:text-foreground"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
+                    {LESION_LOCATION_CHIPS.map((chip) => {
+                      const active = hasCsvValue(lesionLocation, chip);
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setLesionLocation((prev) => toggleCsvValue(prev, chip))}
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                            active
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-surface-muted/50 text-muted hover:border-primary/40 hover:text-foreground'
+                          }`}
+                        >
+                          {active ? `× ${chip}` : `+ ${chip}`}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -889,16 +890,24 @@ export function DermatologyEmrPage() {
                     placeholder="Symmetric hyperpigmented macules / closed comedones & papules"
                   />
                   <div className="flex flex-wrap gap-1">
-                    {LESION_MORPHOLOGY_CHIPS.slice(0, 6).map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setLesionMorphology((prev) => appendChipValue(prev, chip))}
-                        className="rounded-md border border-border bg-surface-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted hover:border-rose-400 hover:text-foreground"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
+                    {LESION_MORPHOLOGY_CHIPS.slice(0, 6).map((chip) => {
+                      const active = hasCsvValue(lesionMorphology, chip);
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setLesionMorphology((prev) => toggleCsvValue(prev, chip))}
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                            active
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-surface-muted/50 text-muted hover:border-primary/40 hover:text-foreground'
+                          }`}
+                        >
+                          {active ? `× ${chip}` : `+ ${chip}`}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

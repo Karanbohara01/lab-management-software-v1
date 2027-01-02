@@ -40,6 +40,7 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { printSpecialtyQrCareCard } from '@/features/portal/specialtyQrCard';
 import { DermatologyHeader } from './DermatologyHeader';
+import { FitzpatrickFacePicker } from './DermInfographics';
 import { DermReceiptModal } from './DermPrintModal';
 import { DermAnalyticsPanel, DermProviderPayoutsPanel } from './DermAnalyticsAndPayoutsPanel';
 import { DermHairTransplantPanel } from './DermHairTransplantPanel';
@@ -944,31 +945,24 @@ export function DermatologyQueuePage() {
 
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">{t('Fitzpatrick Skin Phototype')}</label>
-              <div className="grid grid-cols-6 gap-1.5">
-                {FITZPATRICK_SCALE.map((f) => {
-                  const selected = fitzpatrickType === f.value;
-                  return (
-                    <button
-                      key={f.value}
-                      type="button"
-                      onClick={() => setFitzpatrickType(f.value)}
-                      title={`${f.label} — ${f.description}`}
-                      className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-xs font-bold transition-all ${
-                        selected
-                          ? 'border-rose-600 bg-rose-500/10 text-foreground ring-1 ring-rose-500/30'
-                          : 'border-border bg-surface text-muted hover:border-rose-300'
-                      }`}
-                    >
-                      <span
-                        className="h-4 w-4 rounded-full border"
-                        style={{ backgroundColor: f.swatch, borderColor: f.ring }}
-                      />
-                      <span>{f.shortLabel}</span>
-                    </button>
-                  );
-                })}
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground">{t('Fitzpatrick Skin Phototype')}</label>
+                {fitzpatrickType && (
+                  <button
+                    type="button"
+                    onClick={() => setFitzpatrickType('')}
+                    className="text-[10px] font-medium text-muted hover:text-foreground"
+                  >
+                    {t('Clear')}
+                  </button>
+                )}
               </div>
+              <FitzpatrickFacePicker
+                options={FITZPATRICK_SCALE}
+                value={fitzpatrickType}
+                onChange={setFitzpatrickType}
+                compact
+              />
             </div>
             <Input
               label={t('Consultation Fee (NPR)')}
