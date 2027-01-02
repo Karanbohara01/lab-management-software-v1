@@ -242,17 +242,21 @@ export function RadiologyReportingPage() {
   useEffect(() => {
     async function init() {
       try {
-        const [ordersRes, tplsRes, sigsRes] = await Promise.all([
+        const [ordersRes, studiesRes, tplsRes, sigsRes] = await Promise.all([
           radiologyApi.orders.list({ size: 100 }),
+          radiologyApi.studies.list({ size: 200 }).catch(() => ({ content: [] as RadiologyStudy[] })),
           radiologyApi.templates.list(),
           settingsApi.getReportSignatories().catch(() => [] as ReportSignatory[]),
         ]);
-        setOrders(ordersRes.content || []);
+        const orderList = ordersRes.content || [];
+        const studyOrderIds = new Set((studiesRes.content || []).map((s) => s.orderId));
+        setOrders(orderList);
         setTemplates(tplsRes || []);
         setSignatories(sigsRes || []);
 
-        if (!selectedOrderId && ordersRes.content && ordersRes.content.length > 0 && ordersRes.content[0]) {
-          setSelectedOrderId(ordersRes.content[0].id);
+        if (!selectedOrderId && orderList.length > 0) {
+          const withStudy = orderList.find((o) => studyOrderIds.has(o.id));
+          setSelectedOrderId((withStudy ?? orderList[0])!.id);
         }
       } catch (err) {
         console.error('Error loading initial reporting data:', err);
@@ -277,14 +281,18 @@ export function RadiologyReportingPage() {
           setClinicalHistory(currentOrder.clinicalIndication || '');
         }
 
-        // Fetch studies for order. If the order has no acquired study there is nothing to report
-        // on, and the reporting form stays shut: a radiologist must never dictate findings against
-        // an image this screen made up.
-        const studiesRes = await radiologyApi.studies.list({ search: currentOrder?.orderNumber });
-        const matchedStudy: RadiologyStudy | null =
-          studiesRes.content && studiesRes.content.length > 0 && studiesRes.content[0]
-            ? studiesRes.content[0]
-            : null;
+        // Fetch studies for order by orderId first (so accessionNumber mismatches never hide a
+        // real study), then fall back to searching by orderNumber.
+        const allStudiesRes = await radiologyApi.studies.list({ size: 200 });
+        let matchedStudy: RadiologyStudy | null =
+          (allStudiesRes.content || []).find((s) => s.orderId === selectedOrderId) ?? null;
+        if (!matchedStudy && currentOrder?.orderNumber) {
+          const searchRes = await radiologyApi.studies.list({ search: currentOrder.orderNumber });
+          matchedStudy =
+            searchRes.content && searchRes.content.length > 0 && searchRes.content[0]
+              ? searchRes.content[0]
+              : null;
+        }
         setStudy(matchedStudy);
 
         // Fetch existing report if any
