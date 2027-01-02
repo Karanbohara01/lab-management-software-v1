@@ -166,7 +166,7 @@ export function PharmacyMedicinesPage() {
   const [thermalItems, setThermalItems] = useState<PharmacyThermalLabelData[]>([]);
 
   const { data: page, loading, refetch } = useQuery(
-    () => pharmacyApi.items.list({ query: search, size: 100 }),
+    () => pharmacyApi.items.list({ query: search, size: 500 }),
     [search]
   );
 
