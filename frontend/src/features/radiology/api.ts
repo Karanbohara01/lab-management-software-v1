@@ -67,6 +67,12 @@ export const radiologyApi = {
       httpClient.post<RadiologyReport>('/radiology/reports', payload).then((r) => r.data),
   },
 
+  // DICOM Modality Worklist (MWL) & PACS Manifest
+  mwl: (modalityCode?: string) =>
+    httpClient.get<Record<string, unknown>[]>('/radiology/mwl', { params: { modalityCode } }).then((r) => r.data),
+  dicomManifest: (studyId: number) =>
+    httpClient.get<Record<string, unknown>>(`/radiology/studies/${studyId}/dicom-manifest`).then((r) => r.data),
+
   // Templates
   templates: {
     list: (modalityCode?: string) =>

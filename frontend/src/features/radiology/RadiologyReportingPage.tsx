@@ -7,6 +7,8 @@ import {
   FaSliders,
   FaArrowLeft,
   FaXRay,
+  FaMicrophone,
+  FaStop,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
@@ -100,6 +102,87 @@ export function RadiologyReportingPage() {
   const [biRadsScore, setBiRadsScore] = useState('');
   const [isCritical, setIsCritical] = useState(false);
   const [criticalNotifiedTo, setCriticalNotifiedTo] = useState('');
+
+  // Voice-to-Text Dictation (Web Speech API)
+  const [dictatingField, setDictatingField] = useState<'findings' | 'impression' | null>(null);
+  const [dictationLang, setDictationLang] = useState<'en-US' | 'ne-NP'>('en-US');
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const toggleDictation = (field: 'findings' | 'impression') => {
+    if (dictatingField === field) {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setDictatingField(null);
+      return;
+    }
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.error(t('Voice dictation is not supported in this browser. Please use Chrome or Edge.'));
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = dictationLang;
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      let chunk = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res && res.isFinal && res[0]?.transcript) {
+          chunk += `${res[0].transcript.trim()} `;
+        }
+      }
+      if (!chunk.trim()) return;
+      if (field === 'findings') {
+        setFindings((prev) => (prev ? `${prev.trimEnd()} ${chunk.trim()}` : chunk.trim()));
+      } else {
+        setImpression((prev) => (prev ? `${prev.trimEnd()} ${chunk.trim()}` : chunk.trim()));
+      }
+    };
+    rec.onerror = () => {
+      setDictatingField(null);
+      recognitionRef.current = null;
+    };
+    rec.onend = () => {
+      setDictatingField(null);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = rec;
+    setDictatingField(field);
+    rec.start();
+  };
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
 
   const printComponentRef = useRef<HTMLDivElement>(null);
 
@@ -678,12 +761,34 @@ export function RadiologyReportingPage() {
 
               {/* Findings */}
               <div>
-                <label className="block text-neutral-200 font-bold mb-1 flex items-center justify-between">
-                  <span>{t('Detailed Findings *')}</span>
-                  <span className="text-[10px] text-neutral-400 font-normal">
-                    {t('Organ-by-organ anatomical observation')}
-                  </span>
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="text-neutral-200 font-bold">
+                    {t('Detailed Findings *')}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={t('Dictation language')}
+                      value={dictationLang}
+                      onChange={(e) => setDictationLang(e.target.value as 'en-US' | 'ne-NP')}
+                      className="px-2 py-0.5 bg-neutral-900 border border-neutral-700 rounded text-[10px] text-neutral-300"
+                    >
+                      <option value="en-US">EN (US)</option>
+                      <option value="ne-NP">नेपाली (NE)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => toggleDictation('findings')}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                        dictatingField === 'findings'
+                          ? 'bg-red-600 text-white animate-pulse'
+                          : 'bg-neutral-700 hover:bg-cyan-700 text-neutral-100'
+                      }`}
+                    >
+                      {dictatingField === 'findings' ? <FaStop /> : <FaMicrophone />}
+                      {dictatingField === 'findings' ? t('Stop') : t('Dictate')}
+                    </button>
+                  </div>
+                </div>
                 <textarea
                   rows={8}
                   required
@@ -696,9 +801,23 @@ export function RadiologyReportingPage() {
 
               {/* Impression */}
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
-                  {t('Diagnostic Impression / Conclusion *')}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-neutral-200 font-bold">
+                    {t('Diagnostic Impression / Conclusion *')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => toggleDictation('impression')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                      dictatingField === 'impression'
+                        ? 'bg-red-600 text-white animate-pulse'
+                        : 'bg-neutral-700 hover:bg-cyan-700 text-neutral-100'
+                    }`}
+                  >
+                    {dictatingField === 'impression' ? <FaStop /> : <FaMicrophone />}
+                    {dictatingField === 'impression' ? t('Stop') : t('Dictate')}
+                  </button>
+                </div>
                 <textarea
                   rows={3}
                   required

@@ -500,6 +500,94 @@ public class RadiologyService {
     }
 
     // ==========================================
+    // DICOM Modality Worklist (MWL) & PACS Manifest
+    // ==========================================
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getModalityWorklist(String modalityCode) {
+        String filterModality = (modalityCode != null && !modalityCode.isBlank())
+                ? modalityCode.trim().toUpperCase()
+                : null;
+        return orderRepository.findAll().stream()
+                .filter(o -> {
+                    String st = o.getStatus() != null ? o.getStatus().toUpperCase() : "";
+                    return "ORDERED".equals(st) || "SCHEDULED".equals(st) || "IN_PROGRESS".equals(st) || "ACQUIRED".equals(st);
+                })
+                .flatMap(o -> {
+                    List<RadiologyOrderItem> items = (o.getItems() != null && !o.getItems().isEmpty())
+                            ? o.getItems()
+                            : List.of();
+                    if (items.isEmpty()) {
+                        return java.util.stream.Stream.of(buildMwlItem(o, null));
+                    }
+                    return items.stream()
+                            .filter(it -> filterModality == null || filterModality.equalsIgnoreCase(it.getModalityCode()))
+                            .map(it -> buildMwlItem(o, it));
+                })
+                .collect(Collectors.toList());
+    }
+
+    private Map<String, Object> buildMwlItem(RadiologyOrder o, RadiologyOrderItem item) {
+        String accession = o.getOrderNumber() != null ? o.getOrderNumber() : ("ACC-" + o.getId());
+        String modality = (item != null && item.getModalityCode() != null && !item.getModalityCode().isBlank())
+                ? item.getModalityCode().toUpperCase()
+                : "OT";
+        String desc = (item != null && item.getProcedureName() != null)
+                ? item.getProcedureName()
+                : "Radiology Procedure";
+        String startDate = o.getCreatedAt() != null
+                ? o.getCreatedAt().toString().substring(0, 10).replace("-", "")
+                : appClock.today().toString().replace("-", "");
+        String sex = "O";
+        if (o.getPatientAgeGender() != null) {
+            String upper = o.getPatientAgeGender().toUpperCase();
+            if (upper.contains("FEMALE") || upper.endsWith("/ F") || upper.endsWith(" F")) {
+                sex = "F";
+            } else if (upper.contains("MALE") || upper.endsWith("/ M") || upper.endsWith(" M")) {
+                sex = "M";
+            }
+        }
+        String studyUid = "1.2.826.0.1.3680043.8.498." + Math.abs((o.getId() * 1000L) + (item != null && item.getId() != null ? item.getId() : 1L));
+
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("PatientName", o.getPatientName() != null ? o.getPatientName() : "");
+        map.put("PatientID", o.getPatientMrn() != null ? o.getPatientMrn() : String.valueOf(o.getPatientId()));
+        map.put("PatientBirthDate", "");
+        map.put("PatientSex", sex);
+        map.put("AccessionNumber", accession);
+        map.put("StudyInstanceUID", studyUid);
+        map.put("Modality", modality);
+        map.put("ScheduledProcedureStepDescription", desc);
+        map.put("ScheduledProcedureStepStartDate", startDate);
+        map.put("RequestedProcedureID", item != null && item.getProcedureCode() != null ? item.getProcedureCode() : accession);
+        map.put("OrderNumber", o.getOrderNumber());
+        map.put("OrderStatus", o.getStatus());
+        return map;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getDicomManifest(Long studyId) {
+        RadiologyStudy s = loadStudy(studyId);
+        StudyResponse sr = toStudyResponse(s);
+        Map<String, Object> manifest = new java.util.LinkedHashMap<>();
+        manifest.put("studyId", sr.id());
+        manifest.put("orderId", sr.orderId());
+        manifest.put("accessionNumber", sr.accessionNumber());
+        manifest.put("StudyInstanceUID", sr.studyInstanceUid());
+        manifest.put("Modality", sr.modalityCode());
+        manifest.put("BodyPartExamined", sr.bodyPart());
+        manifest.put("PatientName", sr.patientName());
+        manifest.put("PatientID", sr.patientMrn());
+        manifest.put("PatientSex", sr.patientAgeGender());
+        manifest.put("StudyDate", sr.studyDate() != null ? sr.studyDate().toString() : null);
+        manifest.put("Status", sr.status());
+        manifest.put("KVP", sr.kvp());
+        manifest.put("mAs", sr.mas());
+        manifest.put("SlicesCount", sr.slicesCount());
+        manifest.put("Instances", sr.images());
+        return manifest;
+    }
+
+    // ==========================================
     // Tenant-safe primary-key loads
     // ==========================================
     // JpaRepository.findById() is an EntityManager.find(), which the Hibernate tenantFilter does

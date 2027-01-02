@@ -69,6 +69,33 @@ export function RadiologyQueuePage() {
 
   const [labelOrder, setLabelOrder] = useState<RadiologyOrder | null>(null);
   const [viewerStudy, setViewerStudy] = useState<RadiologyStudy | null>(null);
+  const [mwlOpen, setMwlOpen] = useState(false);
+  const [mwlLoading, setMwlLoading] = useState(false);
+  const [mwlItems, setMwlItems] = useState<Record<string, unknown>[]>([]);
+
+  const openMwlFeed = async () => {
+    setMwlOpen(true);
+    setMwlLoading(true);
+    try {
+      const mod = selectedModality === 'ALL' ? undefined : selectedModality;
+      const data = await radiologyApi.mwl(mod);
+      setMwlItems(data || []);
+    } catch {
+      toast.error(t('Failed to load DICOM Modality Worklist'));
+    } finally {
+      setMwlLoading(false);
+    }
+  };
+
+  const downloadMwlJson = () => {
+    const blob = new Blob([JSON.stringify(mwlItems, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dicom-mwl-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // New Order Form State
   const [newOrder, setNewOrder] = useState<CreateRadiologyOrderRequest>({
@@ -423,6 +450,16 @@ export function RadiologyQueuePage() {
                 title={t('Refresh Queue')}
               >
                 <FaRotate />
+              </button>
+
+              <button
+                type="button"
+                onClick={openMwlFeed}
+                className="px-3 py-2 bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                title={t('DICOM Modality Worklist (MWL) JSON feed')}
+              >
+                <FaFilm />
+                {t('MWL Feed')}
               </button>
 
               <button
@@ -1066,6 +1103,52 @@ export function RadiologyQueuePage() {
           onClose={() => setLabelOrder(null)}
         />
       )}
+
+      {/* DICOM Modality Worklist (MWL) Modal */}
+      <Modal
+        open={mwlOpen}
+        onClose={() => setMwlOpen(false)}
+        title={t('DICOM Modality Worklist (MWL)')}
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-neutral-50 border border-neutral-200">
+            <div className="text-xs font-mono text-neutral-700 break-all">
+              {`${window.location.origin}/api/radiology/mwl${selectedModality !== 'ALL' ? `?modalityCode=${selectedModality}` : ''}`}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const endpoint = `${window.location.origin}/api/radiology/mwl${selectedModality !== 'ALL' ? `?modalityCode=${selectedModality}` : ''}`;
+                  navigator.clipboard?.writeText(endpoint);
+                  toast.success(t('MWL endpoint copied'));
+                }}
+              >
+                {t('Copy URL')}
+              </Button>
+              <Button variant="primary" size="sm" onClick={downloadMwlJson} disabled={mwlItems.length === 0}>
+                {t('Download JSON')}
+              </Button>
+            </div>
+          </div>
+
+          <p className="text-xs text-neutral-500">
+            {t('Point your local CR/DR X-ray, USG, or Orthanc/DCMTK MWL bridge to this endpoint to auto-populate patient worklists.')}
+          </p>
+
+          {mwlLoading ? (
+            <div className="py-8 text-center text-xs text-neutral-500">{t('Loading worklist...')}</div>
+          ) : mwlItems.length === 0 ? (
+            <div className="py-8 text-center text-xs text-neutral-500">{t('No active studies in MWL queue.')}</div>
+          ) : (
+            <pre className="max-h-80 overflow-auto p-3 rounded-lg bg-neutral-900 text-neutral-100 text-[11px] font-mono">
+              {JSON.stringify(mwlItems, null, 2)}
+            </pre>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

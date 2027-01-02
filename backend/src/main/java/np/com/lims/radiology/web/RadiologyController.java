@@ -12,6 +12,7 @@ import org.springframework.security.core.parameters.P;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * REST surface for the radiology module.
@@ -174,6 +175,20 @@ public class RadiologyController {
             + "and !#req.status().equalsIgnoreCase('FINAL'))")
     public ReportResponse saveReport(@P("req") @Valid @RequestBody ReportSaveRequest req) {
         return radiologyService.saveReport(req);
+    }
+
+    // --- DICOM Modality Worklist (MWL) & PACS Manifest ---
+    @GetMapping("/mwl")
+    @PreAuthorize("hasAuthority('PERM_RADIOLOGY_READ')")
+    public List<Map<String, Object>> getModalityWorklist(
+            @RequestParam(required = false) String modalityCode) {
+        return radiologyService.getModalityWorklist(modalityCode);
+    }
+
+    @GetMapping("/studies/{id}/dicom-manifest")
+    @PreAuthorize("hasAuthority('PERM_RADIOLOGY_READ')")
+    public Map<String, Object> getDicomManifest(@PathVariable Long id) {
+        return radiologyService.getDicomManifest(id);
     }
 
     // --- Templates ---
