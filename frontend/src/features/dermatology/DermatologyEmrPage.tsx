@@ -47,6 +47,7 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
+import { NorwoodLudwigPicker } from './DermInfographics';
 import { DermPhotoCard } from './DermPhotoCard';
 import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 import { DermScoringModal } from './DermScoringModal';
@@ -57,7 +58,6 @@ import {
   DERM_LAB_BUNDLES,
   EMPTY_AM_PM,
   FITZPATRICK_SCALE,
-  HAIR_SCALP_CHIPS,
   LESION_LOCATION_CHIPS,
   LESION_MORPHOLOGY_CHIPS,
   TOPICAL_DOSAGE_PRESETS,
@@ -792,7 +792,7 @@ export function DermatologyEmrPage() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   {FITZPATRICK_SCALE.map((f) => {
                     const selected = fitzpatrickType === f.value;
                     return (
@@ -800,24 +800,35 @@ export function DermatologyEmrPage() {
                         key={f.value}
                         type="button"
                         onClick={() => setFitzpatrickType(f.value)}
-                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                        className={`flex flex-col items-start overflow-hidden rounded-lg border text-left transition-colors ${
                           selected
-                            ? 'border-rose-600 bg-rose-500/5 ring-2 ring-rose-500/25'
-                            : 'border-border bg-surface hover:border-rose-300'
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                            : 'border-border bg-surface hover:border-primary/40'
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between gap-1.5">
-                          <span
-                            className="h-5 w-5 rounded-full border shadow-inner"
-                            style={{ backgroundColor: f.swatch, borderColor: f.ring }}
-                          />
-                          <span className="text-xs font-bold text-foreground">Type {f.shortLabel}</span>
+                        <div
+                          className="h-3.5 w-full border-b border-black/10"
+                          style={{ backgroundColor: f.swatch }}
+                        />
+                        <div className="p-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-foreground">Type {f.shortLabel}</span>
+                          </div>
+                          <span className="mt-1 block text-[10px] leading-snug text-muted">{f.description}</span>
                         </div>
-                        <span className="mt-1.5 line-clamp-1 text-[10px] text-muted">{f.description}</span>
                       </button>
                     );
                   })}
                 </div>
+                {selectedFitz && (
+                  <div className="rounded-lg border border-border bg-surface-muted/50 px-3 py-2 text-[11px] text-muted">
+                    <strong className="text-foreground">Selected: Type {selectedFitz.shortLabel}</strong>
+                    {' · '}
+                    {selectedFitz.pihRisk === 'HIGH'
+                      ? t('High PIH risk — prefer Nd:YAG 1064nm, conservative fluence, strict SPF 50+ counseling.')
+                      : t('Lower PIH risk — standard wavelength and test-spot protocol apply.')}
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -834,25 +845,17 @@ export function DermatologyEmrPage() {
                     { value: 'ACNE_PRONE', label: 'Acne-prone' },
                   ])}
                 />
-                <div className="space-y-1.5">
+                <div className="space-y-2 sm:col-span-2">
                   <Input
                     label={t('Hair & Scalp Assessment')}
                     value={hairScalpType}
                     onChange={(e) => setHairScalpType(e.target.value)}
                     placeholder="Norwood III / Ludwig II / Seborrheic scalp"
                   />
-                  <div className="flex flex-wrap gap-1">
-                    {HAIR_SCALP_CHIPS.slice(0, 7).map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setHairScalpType((prev) => appendChipValue(prev, chip))}
-                        className="rounded-md border border-border bg-surface-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted hover:border-rose-400 hover:text-foreground"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
-                  </div>
+                  <NorwoodLudwigPicker
+                    value={hairScalpType}
+                    onSelect={(stage) => setHairScalpType((prev) => appendChipValue(prev, stage.id))}
+                  />
                 </div>
               </div>
 
