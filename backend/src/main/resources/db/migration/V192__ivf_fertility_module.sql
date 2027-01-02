@@ -28,8 +28,8 @@ JOIN permission p ON p.name IN ('IVF_READ', 'IVF_WRITE', 'IVF_BILLING')
 WHERE r.name = 'RECEPTIONIST';
 
 -- Enable IVF module automatically for existing HOSPITAL organizations
-INSERT IGNORE INTO organization_module (organization_id, module_name, enabled)
-SELECT id, 'IVF', 1
+INSERT IGNORE INTO organization_module (organization_id, module, enabled, version, created_at, updated_at, created_by, updated_by)
+SELECT id, 'IVF', 1, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 'system', 'system'
 FROM organization
 WHERE organization_type = 'HOSPITAL';
 
