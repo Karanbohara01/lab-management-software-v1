@@ -41,6 +41,7 @@ import {
 import { RadiologyHeader } from './RadiologyHeader';
 import { RadiologyFilmLabelModal } from './RadiologyFilmLabel';
 import { RadiologyStudyViewer } from './RadiologyStudyViewer';
+import { RadiologyBodySelector, matchesRadiologyRegion } from './RadiologyBodySelector';
 
 export function RadiologyQueuePage() {
   const t = useT();
@@ -72,6 +73,7 @@ export function RadiologyQueuePage() {
   const [mwlOpen, setMwlOpen] = useState(false);
   const [mwlLoading, setMwlLoading] = useState(false);
   const [mwlItems, setMwlItems] = useState<Record<string, unknown>[]>([]);
+  const [orderBodyRegion, setOrderBodyRegion] = useState<string | null>(null);
 
   const openMwlFeed = async () => {
     setMwlOpen(true);
@@ -913,39 +915,53 @@ export function RadiologyQueuePage() {
                 </div>
               </div>
 
-              {/* Procedure Selection */}
-              <div>
-                <label className="block font-semibold text-neutral-700 mb-1">
-                  {t('Select Imaging Procedure')} *
-                </label>
-                <Combobox
-                  value={newOrder.items[0]?.procedureCode ?? ''}
-                  onChange={(code) => {
-                    const proc = procedures.find((p) => p.code === code);
-                    if (proc) {
-                      setNewOrder({
-                        ...newOrder,
-                        items: [
-                          {
-                            procedureId: proc.id,
-                            procedureCode: proc.code,
-                            procedureName: proc.name,
-                            modalityCode: proc.modalityCode,
-                            price: proc.price,
-                          },
-                        ],
-                      });
-                    }
-                  }}
-                  clearable={false}
-                  placeholder={t('-- Choose Examination Procedure --')}
-                  options={procedures.map((p) => ({
-                    value: p.code,
-                    label: p.name,
-                    badge: p.modalityCode,
-                    description: `NPR ${p.price}`,
-                  }))}
+              {/* Visual Body-Part Filter & Procedure Selection */}
+              <div className="space-y-2.5">
+                <RadiologyBodySelector
+                  procedures={procedures}
+                  selectedRegion={orderBodyRegion}
+                  onSelectRegion={setOrderBodyRegion}
                 />
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">
+                    {t('Select Imaging Procedure')} *
+                  </label>
+                  <Combobox
+                    value={newOrder.items[0]?.procedureCode ?? ''}
+                    onChange={(code) => {
+                      const proc = procedures.find((p) => p.code === code);
+                      if (proc) {
+                        setNewOrder({
+                          ...newOrder,
+                          items: [
+                            {
+                              procedureId: proc.id,
+                              procedureCode: proc.code,
+                              procedureName: proc.name,
+                              modalityCode: proc.modalityCode,
+                              price: proc.price,
+                            },
+                          ],
+                        });
+                      }
+                    }}
+                    clearable={false}
+                    placeholder={t('-- Choose Examination Procedure --')}
+                    options={(
+                      orderBodyRegion
+                        ? (() => {
+                            const matched = procedures.filter((p) => matchesRadiologyRegion(p, orderBodyRegion));
+                            return matched.length > 0 ? matched : procedures;
+                          })()
+                        : procedures
+                    ).map((p) => ({
+                      value: p.code,
+                      label: p.name,
+                      badge: p.modalityCode,
+                      description: `NPR ${p.price}`,
+                    }))}
+                  />
+                </div>
               </div>
 
               {/* Clinical Indication */}

@@ -17,6 +17,7 @@ import { ipdApi } from './api';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
 import { IpdBillPrint } from './IpdBillPrint';
 import { IpdDischargeSummaryPrint } from './IpdDischargeSummaryPrint';
+import { IpdBedsideBodyMap } from './workspace/IpdBedsideBodyMap';
 import {
   AdmissionHeader,
   ClinicalSafetyBanner,
@@ -827,7 +828,22 @@ export function IpdPatientWorkspacePage() {
                 transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                 className="space-y-6"
               >
-                {activeTab === 'VITALS' && <VitalsPanel vitals={vitals} onRecord={() => setIsVitalsModalOpen(true)} />}
+                {activeTab === 'VITALS' && (
+                  <div className="space-y-6">
+                    <VitalsPanel vitals={vitals} onRecord={() => setIsVitalsModalOpen(true)} />
+                    <IpdBedsideBodyMap
+                      admissionId={admission.id}
+                      onLogToNursingNote={(summaryText) => {
+                        setSoapForm((prev) => ({
+                          ...prev,
+                          noteType: 'NURSE_NOTE',
+                          objective: summaryText,
+                        }));
+                        setIsSoapModalOpen(true);
+                      }}
+                    />
+                  </div>
+                )}
 
                 {activeTab === 'SOAP_ROUNDS' && <NotesPanel notes={notes} onAdd={() => setIsSoapModalOpen(true)} />}
 

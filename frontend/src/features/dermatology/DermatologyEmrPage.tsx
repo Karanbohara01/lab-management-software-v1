@@ -47,7 +47,15 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
-import { FacialZoneMap, FitzpatrickFacePicker, NorwoodLudwigPicker, hasCsvValue, toggleCsvValue } from './DermInfographics';
+import {
+  AcneIgaPicker,
+  FacialZoneMap,
+  FitzpatrickFacePicker,
+  NorwoodLudwigPicker,
+  hasCsvValue,
+  toggleCsvValue,
+  toggleIgaInText,
+} from './DermInfographics';
 import { DermPhotoCard } from './DermPhotoCard';
 import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 import { DermScoringModal } from './DermScoringModal';
@@ -866,7 +874,7 @@ export function DermatologyEmrPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2.5">
                 <Input
                   label={t('Primary & Secondary Lesion Morphology')}
                   value={lesionMorphology}
@@ -893,6 +901,19 @@ export function DermatologyEmrPage() {
                     );
                   })}
                 </div>
+                <AcneIgaPicker
+                  value={lesionMorphology}
+                  onSelect={(grade) => setLesionMorphology((prev) => toggleIgaInText(prev, grade))}
+                  onClear={() =>
+                    setLesionMorphology((prev) =>
+                      prev
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter((s) => s && !/^IGA\s+[0-4]\s*\([^)]+\)$/i.test(s))
+                        .join(', '),
+                    )
+                  }
+                />
               </div>
 
               <div className="space-y-1.5">

@@ -631,3 +631,213 @@ export function FacialZoneMap({
     </div>
   );
 }
+
+export interface IgaAcneGrade {
+  grade: number;
+  tag: string;
+  label: string;
+  summary: string;
+  guidance: string;
+  dots: Array<{ cx: number; cy: number; r: number; kind: 'comedone' | 'papule' | 'nodule' }>;
+}
+
+export const IGA_ACNE_GRADES: IgaAcneGrade[] = [
+  {
+    grade: 0,
+    tag: 'IGA 0 (Clear)',
+    label: 'Clear',
+    summary: 'No inflammatory or non-inflammatory lesions',
+    guidance: 'Maintenance gentle cleanser + SPF 50+.',
+    dots: [],
+  },
+  {
+    grade: 1,
+    tag: 'IGA 1 (Almost Clear)',
+    label: 'Almost Clear',
+    summary: 'Rare non-inflammatory comedones; ≤1 small papule',
+    guidance: 'Topical retinoid (Adapalene 0.1%) at night.',
+    dots: [
+      { cx: 34, cy: 30, r: 1.8, kind: 'comedone' },
+      { cx: 54, cy: 38, r: 1.6, kind: 'comedone' },
+    ],
+  },
+  {
+    grade: 2,
+    tag: 'IGA 2 (Mild)',
+    label: 'Mild',
+    summary: 'Several comedones & few papules/pustules; no nodules',
+    guidance: 'Adapalene 0.1% + Benzoyl Peroxide 2.5% or Clindamycin.',
+    dots: [
+      { cx: 28, cy: 26, r: 1.8, kind: 'comedone' },
+      { cx: 42, cy: 22, r: 2.3, kind: 'papule' },
+      { cx: 56, cy: 30, r: 1.8, kind: 'comedone' },
+      { cx: 36, cy: 40, r: 2.4, kind: 'papule' },
+      { cx: 50, cy: 44, r: 1.7, kind: 'comedone' },
+    ],
+  },
+  {
+    grade: 3,
+    tag: 'IGA 3 (Moderate)',
+    label: 'Moderate',
+    summary: 'Many comedones, multiple papules/pustules; ≤1 small nodule',
+    guidance: 'Topical combo + oral Doxycycline 100mg (6–12 wks).',
+    dots: [
+      { cx: 24, cy: 22, r: 2.3, kind: 'papule' },
+      { cx: 36, cy: 19, r: 1.8, kind: 'comedone' },
+      { cx: 48, cy: 24, r: 2.6, kind: 'papule' },
+      { cx: 60, cy: 20, r: 1.8, kind: 'comedone' },
+      { cx: 30, cy: 34, r: 2.5, kind: 'papule' },
+      { cx: 45, cy: 36, r: 3.4, kind: 'nodule' },
+      { cx: 58, cy: 35, r: 2.4, kind: 'papule' },
+      { cx: 38, cy: 46, r: 2.2, kind: 'papule' },
+      { cx: 52, cy: 46, r: 1.9, kind: 'comedone' },
+    ],
+  },
+  {
+    grade: 4,
+    tag: 'IGA 4 (Severe)',
+    label: 'Severe',
+    summary: 'Widespread papules/pustules + multiple nodules/cysts',
+    guidance: 'Evaluate for oral Isotretinoin (baseline LFT + lipids).',
+    dots: [
+      { cx: 22, cy: 20, r: 2.6, kind: 'papule' },
+      { cx: 34, cy: 18, r: 3.6, kind: 'nodule' },
+      { cx: 48, cy: 20, r: 2.6, kind: 'papule' },
+      { cx: 62, cy: 22, r: 3.5, kind: 'nodule' },
+      { cx: 26, cy: 32, r: 3.4, kind: 'nodule' },
+      { cx: 40, cy: 30, r: 2.7, kind: 'papule' },
+      { cx: 54, cy: 32, r: 3.8, kind: 'nodule' },
+      { cx: 24, cy: 44, r: 2.5, kind: 'papule' },
+      { cx: 38, cy: 44, r: 3.4, kind: 'nodule' },
+      { cx: 50, cy: 45, r: 2.6, kind: 'papule' },
+      { cx: 62, cy: 42, r: 2.5, kind: 'papule' },
+    ],
+  },
+];
+
+export function extractIgaGrade(morphologyText: string): number | null {
+  const match = morphologyText.match(/IGA\s+([0-4])\s*\([^)]+\)/i);
+  return match ? Number(match[1]) : null;
+}
+
+export function toggleIgaInText(current: string, grade: IgaAcneGrade): string {
+  const existing = extractIgaGrade(current);
+  // Strip any existing IGA token cleanly
+  const cleaned = current
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && !/^IGA\s+[0-4]\s*\([^)]+\)$/i.test(s));
+  if (existing === grade.grade) {
+    return cleaned.join(', ');
+  }
+  cleaned.unshift(grade.tag);
+  return cleaned.join(', ');
+}
+
+function IgaCheekPreview({ grade }: { grade: IgaAcneGrade }) {
+  return (
+    <svg viewBox="0 0 84 60" className="h-12 w-full rounded-md border border-black/10" aria-hidden="true">
+      <defs>
+        <linearGradient id={`iga-skin-${grade.grade}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#e8c2a6" />
+          <stop offset="100%" stopColor="#d4a37f" />
+        </linearGradient>
+      </defs>
+      <rect width="84" height="60" fill={`url(#iga-skin-${grade.grade})`} />
+      {/* Subtle cheek contour arc */}
+      <path d="M12 12 Q42 6 72 14" fill="none" stroke="#b98765" strokeWidth="0.9" opacity="0.45" />
+      <path d="M14 50 Q42 56 70 48" fill="none" stroke="#b98765" strokeWidth="0.9" opacity="0.35" />
+      {grade.dots.map((d, i) => (
+        <g key={i}>
+          {d.kind === 'nodule' && <circle cx={d.cx} cy={d.cy} r={d.r + 1.8} fill="#be123c" opacity="0.28" />}
+          <circle
+            cx={d.cx}
+            cy={d.cy}
+            r={d.r}
+            fill={d.kind === 'comedone' ? '#7c5338' : d.kind === 'papule' ? '#dc2626' : '#9f1239'}
+            opacity={d.kind === 'comedone' ? 0.75 : 0.9}
+          />
+          {d.kind === 'papule' && <circle cx={d.cx - 0.4} cy={d.cy - 0.4} r={0.7} fill="#fef3c7" />}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Visual Investigator's Global Assessment (IGA 0–4) Acne Severity Picker with click-to-unselect.
+ */
+export function AcneIgaPicker({
+  value,
+  onSelect,
+  onClear,
+}: {
+  value: string;
+  onSelect: (grade: IgaAcneGrade) => void;
+  onClear: () => void;
+}) {
+  const activeGrade = extractIgaGrade(value);
+  const selectedObj = IGA_ACNE_GRADES.find((g) => g.grade === activeGrade) ?? null;
+
+  return (
+    <div className="space-y-2 rounded-xl border border-border bg-surface-muted/30 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">
+          Acne Severity Grading (IGA 0–4)
+        </span>
+        {activeGrade !== null && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground transition-colors"
+          >
+            Clear IGA
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {IGA_ACNE_GRADES.map((g) => {
+          const active = activeGrade === g.grade;
+          return (
+            <button
+              key={g.grade}
+              type="button"
+              aria-pressed={active}
+              title={active ? `IGA ${g.grade} — click to unselect` : `${g.tag}: ${g.summary}`}
+              onClick={() => onSelect(g)}
+              className={cn(
+                'group relative flex flex-col rounded-lg border p-2 text-left transition-all',
+                active
+                  ? 'border-primary bg-primary/8 ring-2 ring-primary/30'
+                  : 'border-border bg-surface hover:border-primary/45',
+              )}
+            >
+              {active && (
+                <span
+                  className="absolute right-1.5 top-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                  aria-hidden
+                >
+                  <Check className="h-2.5 w-2.5 group-hover:hidden" />
+                  <X className="hidden h-2.5 w-2.5 group-hover:block" />
+                </span>
+              )}
+              <IgaCheekPreview grade={g} />
+              <div className="mt-1.5 flex items-center justify-between gap-1">
+                <span className="text-[11px] font-semibold text-foreground">IGA {g.grade}</span>
+                <span className="text-[10px] font-medium text-primary">{g.label}</span>
+              </div>
+              <span className="mt-0.5 text-[10px] leading-snug text-muted">{g.summary}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {selectedObj && (
+        <div className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[11px] text-muted">
+          <strong className="text-foreground">{selectedObj.tag}</strong> · {selectedObj.guidance}
+        </div>
+      )}
+    </div>
+  );
+}

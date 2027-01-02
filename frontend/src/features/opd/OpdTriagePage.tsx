@@ -12,6 +12,7 @@ import { useT } from '@/i18n';
 import { opdApi } from './api';
 import { computeNews2 } from './news2';
 import { OpdHeader } from './OpdHeader';
+import { BmiVisualGauge, BpSpo2VisualStrip, WongBakerPainScale } from './OpdTriageInfographics';
 import {
   FlatAllergyShieldIcon,
   FlatBloodDropSugarIcon,
@@ -964,7 +965,15 @@ export function OpdTriagePage() {
                       </div>
                     </div>
                   </div>
+                  <BmiVisualGauge bmi={computedBmi ? Number(computedBmi) : null} />
                 </div>
+
+                {/* Live BP Stage & SpO2 Oxygenation Gauges */}
+                <BpSpo2VisualStrip
+                  systolic={bpSystolic ? Number(bpSystolic) : null}
+                  diastolic={bpDiastolic ? Number(bpDiastolic) : null}
+                  spo2={spo2Percent ? Number(spo2Percent) : null}
+                />
 
                 {/* Live NEWS2 Early Warning Score Banner */}
                 {(() => {
@@ -1072,13 +1081,24 @@ export function OpdTriagePage() {
                   </div>
                 </div>
 
-                {/* Pain Score (responsive 6-col on mobile, 11-col on sm+) */}
+                {/* Wong-Baker FACES Pain Rating Scale (0–10) */}
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                      <FlatPainGaugeIcon className="h-4 w-4" />
-                      {t('Pain Score (0–10)')}
-                    </label>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <FlatPainGaugeIcon className="h-4 w-4" />
+                        {t('Wong-Baker Pain Scale (0–10)')}
+                      </label>
+                      {Number(painScore) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPainScore('0')}
+                          className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground transition-colors"
+                        >
+                          {t('Clear')}
+                        </button>
+                      )}
+                    </div>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         Number(painScore) >= 7
@@ -1091,32 +1111,10 @@ export function OpdTriagePage() {
                       {painScore}/10 · {t(painScoreTier(Number(painScore)))}
                     </span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-11 sm:gap-1">
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                      const active = Number(painScore) === n;
-                      const activeStyle =
-                        n >= 7
-                          ? 'border-rose-500 bg-rose-500 text-white'
-                          : n >= 4
-                            ? 'border-amber-500 bg-amber-500 text-white'
-                            : 'border-emerald-600 bg-emerald-600 text-white';
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setPainScore(String(n))}
-                          aria-pressed={active}
-                          className={`h-9 sm:h-8 rounded-md border text-xs font-bold tabular-nums transition-all cursor-pointer ${
-                            active
-                              ? activeStyle
-                              : 'border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <WongBakerPainScale
+                    value={Number(painScore) || 0}
+                    onChange={(score) => setPainScore(String(score))}
+                  />
                 </div>
 
                 {/* Nursing Triage Observations */}
