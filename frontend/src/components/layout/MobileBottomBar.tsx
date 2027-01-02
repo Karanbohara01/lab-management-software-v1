@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   BedDouble,
   ClipboardList,
@@ -13,6 +14,8 @@ import {
   Receipt,
   RefreshCw,
   ShoppingCart,
+  Smile,
+  Sparkles,
   Stethoscope,
   Users,
 } from 'lucide-react';
@@ -34,7 +37,7 @@ export function MobileBottomBar() {
   const t = useT();
   const { pathname } = useLocation();
   const { hasPermission, hasAnyPermission, hasRole } = useAuth();
-  const { hasOpd, hasIpd, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
+  const { hasOpd, hasIpd, hasDental, hasDermatology, hasPhysio, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const [pharmacyAppsOpen, setPharmacyAppsOpen] = useState(false);
   const [hospitalAppsOpen, setHospitalAppsOpen] = useState(false);
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
@@ -89,7 +92,15 @@ export function MobileBottomBar() {
       ? [
           { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
           { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
-          { to: '/app/opd', label: t('OPD'), icon: Stethoscope, exact: false, allowed: hasOpd },
+          hasOpd
+            ? { to: '/app/opd', label: t('OPD'), icon: Stethoscope, exact: false, allowed: true }
+            : hasDental
+              ? { to: '/app/dental', label: t('Dental'), icon: Smile, exact: false, allowed: true }
+              : hasDermatology
+                ? { to: '/app/dermatology', label: t('Derm'), icon: Sparkles, exact: false, allowed: true }
+                : hasPhysio
+                  ? { to: '/app/physiotherapy', label: t('Physio'), icon: Activity, exact: false, allowed: true }
+                  : { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
           hasIpd
             ? { to: '/app/ipd', label: t('IPD'), icon: BedDouble, exact: false, allowed: true }
             : hasPharmacy && (canDispense || canPurchase || canCatalog)

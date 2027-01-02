@@ -584,9 +584,9 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               transition={SPRING_SNAPPY}
               className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium text-muted-foreground">{t("Today's revenue")}</div>
-                <div className="mt-1.5 truncate text-price tabular-nums text-foreground">
+                <div className="mt-1.5 whitespace-nowrap text-lg font-bold tracking-tight tabular-nums text-foreground xl:text-xl">
                   <AnimatedNumber value={summary.todayRevenue} format={formatMoney} />
                 </div>
                 <div className={cn('mt-1 truncate text-xs tabular-nums', duesAmount > 0 ? 'font-medium text-danger' : 'text-muted-foreground')}>
@@ -595,7 +595,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                     : t('All departments')}
                 </div>
               </div>
-              <FlatDashRevenueIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              <FlatDashRevenueIcon className="h-8 w-8 shrink-0 transition-transform duration-150 group-hover:scale-105 xl:h-9 xl:w-9" />
             </motion.button>
           </div>
 
