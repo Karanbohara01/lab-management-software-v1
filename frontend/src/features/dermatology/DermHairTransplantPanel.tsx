@@ -691,6 +691,7 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
                 <div><span className="text-slate-500">Lead Surgeon:</span> <strong className="block">{printCase.leadSurgeon}</strong></div>
               </div>
 
+              <div id="graft-certificate-print" className="space-y-4">
               <div className="grid grid-cols-4 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-center">
                 <div>
                   <div className="text-[10px] uppercase text-slate-500">1-Hair / 2-Hair</div>
@@ -764,11 +765,40 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
                   Assistant Team: {printCase.assistantTeam || '—'}
                 </div>
               </div>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 print:hidden">
               <Button variant="secondary" onClick={() => setPrintCase(null)}>{t('Close')}</Button>
-              <Button onClick={() => window.print()}>
+              <Button
+                onClick={() => {
+                  const el = document.getElementById('graft-certificate-print');
+                  if (!el) return window.print();
+                  const w = window.open('', '_blank', 'width=850,height=900');
+                  if (!w) return window.print();
+                  w.document.write(
+                    `<!doctype html><html><head><meta charset="utf-8"><title>Hair Transplant Graft Certificate</title>` +
+                      `<style>` +
+                      `body{font-family:system-ui,-apple-system,sans-serif;color:#0f172a;background:#fff;margin:28px;line-height:1.45;font-size:12px;}` +
+                      `table{width:100%;border-collapse:collapse;margin-top:6px;}` +
+                      `th,td{padding:6px 4px;border-bottom:1px solid #cbd5e1;text-align:left;}` +
+                      `th:last-child,td:last-child{text-align:right;}` +
+                      `.grid{display:grid;gap:8px;}` +
+                      `.grid-cols-4{grid-template-columns:repeat(4,1fr);}` +
+                      `.grid-cols-2{grid-template-columns:repeat(2,1fr);}` +
+                      `h2{margin:0 0 12px;font-size:18px;}` +
+                      `@media print{body{margin:16mm;}}` +
+                      `</style></head><body>` +
+                      `<h2>Hair Transplant Graft Certificate — ${printCase.patientName || ''}</h2>` +
+                      `<p style="color:#475569;margin:0 0 14px;">Technique: <strong>${printCase.technique} (${printCase.punchSizeMm ?? '0.8'}mm)</strong> &nbsp;·&nbsp; Lead Surgeon: <strong>${printCase.leadSurgeon || '—'}</strong></p>` +
+                      el.innerHTML +
+                      `</body></html>`,
+                  );
+                  w.document.close();
+                  w.focus();
+                  setTimeout(() => w.print(), 250);
+                }}
+              >
                 <Printer className="h-3.5 w-3.5" aria-hidden />
                 {t('Print Graft Certificate')}
               </Button>
