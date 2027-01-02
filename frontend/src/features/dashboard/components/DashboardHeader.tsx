@@ -69,14 +69,14 @@ export function DashboardHeader({
   });
 
   return (
-    <div className="mb-5 flex flex-col gap-3.5 border-b border-border/70 pb-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="mb-4 flex flex-col gap-3.5 rounded-2xl border border-sky-200/70 bg-sky-50/85 px-5 py-4 dark:border-border dark:bg-surface lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          <h1 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
             {greeting()}
             {name ? `, ${name}` : ''}
           </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
             {t('Live')}
           </span>
@@ -88,7 +88,7 @@ export function DashboardHeader({
 
       <div className="flex flex-wrap items-center gap-2">
         {range != null && onRangeChange && (
-          <div className="inline-flex rounded-xl border border-border/80 bg-surface-muted/50 p-0.5">
+          <div className="inline-flex rounded-xl border border-border/80 bg-surface p-0.5 shadow-xs">
             {RANGES.map((r) => {
               const active = range === r.value;
               return (
@@ -100,7 +100,7 @@ export function DashboardHeader({
                   className={cn(
                     'rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer',
                     active
-                      ? 'bg-surface font-semibold text-foreground shadow-xs ring-1 ring-border/70'
+                      ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -115,7 +115,7 @@ export function DashboardHeader({
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/80 bg-surface px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-surface-muted/50 hover:text-foreground disabled:opacity-50 cursor-pointer"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-surface px-3 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:border-foreground/20 hover:text-foreground disabled:opacity-50 cursor-pointer"
           title={t('Refresh dashboard data')}
         >
           <RotateCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} aria-hidden />
@@ -127,7 +127,7 @@ export function DashboardHeader({
         </button>
 
         {primaryAction && (
-          <Button size="sm" onClick={primaryAction.onClick} className="h-9 px-3.5">
+          <Button size="sm" onClick={primaryAction.onClick} className="h-9 rounded-xl px-4">
             <primaryAction.icon className="h-4 w-4" aria-hidden />
             {t(primaryAction.label)}
           </Button>
