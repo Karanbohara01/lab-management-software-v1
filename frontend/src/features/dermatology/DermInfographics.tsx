@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { FitzpatrickOption } from './dermPresets';
@@ -340,6 +341,293 @@ export function NorwoodLudwigPicker({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+interface FacialZoneDef {
+  id: string;
+  label: string;
+  shortLabel: string;
+  region: 'Upper' | 'Mid' | 'Lower';
+  shapes: Array<
+    | { type: 'path'; d: string }
+    | { type: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
+  >;
+}
+
+export const FACIAL_ZONES: FacialZoneDef[] = [
+  {
+    id: 'Forehead',
+    label: 'Forehead',
+    shortLabel: 'Forehead',
+    region: 'Upper',
+    shapes: [{ type: 'path', d: 'M112 88 C116 68, 134 58, 160 58 C186 58, 204 68, 208 88 C196 98, 180 100, 160 100 C140 100, 124 98, 112 88 Z' }],
+  },
+  {
+    id: 'Glabella',
+    label: 'Glabella',
+    shortLabel: 'Glabella',
+    region: 'Upper',
+    shapes: [{ type: 'path', d: 'M146 102 L174 102 L170 126 L150 126 Z' }],
+  },
+  {
+    id: 'Temples',
+    label: 'Temples',
+    shortLabel: 'Temples',
+    region: 'Upper',
+    shapes: [
+      { type: 'ellipse', cx: 99, cy: 112, rx: 12, ry: 18 },
+      { type: 'ellipse', cx: 221, cy: 112, rx: 12, ry: 18 },
+    ],
+  },
+  {
+    id: 'Periorbital / Under-eye',
+    label: 'Periorbital',
+    shortLabel: 'Under-eye',
+    region: 'Mid',
+    shapes: [
+      { type: 'ellipse', cx: 126, cy: 144, rx: 18, ry: 9 },
+      { type: 'ellipse', cx: 194, cy: 144, rx: 18, ry: 9 },
+    ],
+  },
+  {
+    id: 'Nose / Nasal bridge',
+    label: 'Nose',
+    shortLabel: 'Nose',
+    region: 'Mid',
+    shapes: [{ type: 'path', d: 'M152 128 L168 128 L174 176 Q160 184 146 176 Z' }],
+  },
+  {
+    id: 'Bilateral malar cheeks',
+    label: 'Malar Cheeks',
+    shortLabel: 'Cheeks',
+    region: 'Mid',
+    shapes: [
+      { type: 'ellipse', cx: 118, cy: 174, rx: 22, ry: 19 },
+      { type: 'ellipse', cx: 202, cy: 174, rx: 22, ry: 19 },
+    ],
+  },
+  {
+    id: 'Perioral',
+    label: 'Perioral',
+    shortLabel: 'Perioral',
+    region: 'Lower',
+    shapes: [{ type: 'ellipse', cx: 160, cy: 206, rx: 28, ry: 15 }],
+  },
+  {
+    id: 'Chin',
+    label: 'Chin',
+    shortLabel: 'Chin',
+    region: 'Lower',
+    shapes: [{ type: 'ellipse', cx: 160, cy: 238, rx: 22, ry: 13 }],
+  },
+  {
+    id: 'Jawline',
+    label: 'Jawline',
+    shortLabel: 'Jawline',
+    region: 'Lower',
+    shapes: [
+      { type: 'path', d: 'M98 198 C102 220, 114 236, 134 246 L138 232 C122 224, 114 212, 110 196 Z' },
+      { type: 'path', d: 'M222 198 C218 220, 206 236, 186 246 L182 232 C198 224, 206 212, 210 196 Z' },
+    ],
+  },
+  {
+    id: 'Anterior neck',
+    label: 'Neck',
+    shortLabel: 'Neck',
+    region: 'Lower',
+    shapes: [{ type: 'path', d: 'M126 262 Q160 272 194 262 L202 302 Q160 310 118 302 Z' }],
+  },
+];
+
+const BODY_EXTRA_LOCATIONS = [
+  'Full face',
+  'Frontal / crown scalp',
+  'Upper back & chest',
+  'Extensor elbows / knees',
+  'Flexural folds',
+  'Underarms / body',
+];
+
+/**
+ * Interactive Dermatology Facial Zone Map overlaid directly onto the clinical Fitzpatrick
+ * studio face portrait. Clicking any zone on the face or in the side checklist toggles it on/off.
+ */
+export function FacialZoneMap({
+  value,
+  fitzpatrickType,
+  onToggleZone,
+  onClear,
+}: {
+  value: string;
+  fitzpatrickType?: string;
+  onToggleZone: (zoneId: string) => void;
+  onClear: () => void;
+}) {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const portraitSrc = (fitzpatrickType && FITZPATRICK_PORTRAITS[fitzpatrickType]) || FITZPATRICK_PORTRAITS.TYPE_IV;
+  const hoveredZone = FACIAL_ZONES.find((z) => z.id === hoveredId) ?? null;
+  const selectedCount = FACIAL_ZONES.filter((z) => hasCsvValue(value, z.id)).length;
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-muted/30 p-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        {/* Interactive Face Canvas */}
+        <div className="relative mx-auto w-full max-w-[230px] shrink-0 overflow-hidden rounded-xl border border-border bg-surface shadow-xs sm:mx-0">
+          <img
+            src={portraitSrc}
+            alt="Clinical facial zone map"
+            className="block aspect-square w-full select-none object-cover object-top"
+            draggable={false}
+          />
+          <svg
+            viewBox="0 0 320 320"
+            className="absolute inset-0 h-full w-full"
+            role="group"
+            aria-label="Interactive facial anatomy zones"
+          >
+            {FACIAL_ZONES.map((zone) => {
+              const active = hasCsvValue(value, zone.id);
+              const hovered = hoveredId === zone.id;
+              const fill = active
+                ? 'rgba(59, 130, 246, 0.36)'
+                : hovered
+                  ? 'rgba(59, 130, 246, 0.22)'
+                  : 'rgba(15, 23, 42, 0.04)';
+              const stroke = active
+                ? '#2563eb'
+                : hovered
+                  ? '#60a5fa'
+                  : 'rgba(255, 255, 255, 0.55)';
+              return (
+                <g
+                  key={zone.id}
+                  onClick={() => onToggleZone(zone.id)}
+                  onMouseEnter={() => setHoveredId(zone.id)}
+                  onMouseLeave={() => setHoveredId((prev) => (prev === zone.id ? null : prev))}
+                  className="cursor-pointer transition-all"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${zone.label} (${active ? 'selected, click to remove' : 'click to select'})`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onToggleZone(zone.id);
+                    }
+                  }}
+                >
+                  {zone.shapes.map((s, idx) =>
+                    s.type === 'path' ? (
+                      <path
+                        key={idx}
+                        d={s.d}
+                        fill={fill}
+                        stroke={stroke}
+                        strokeWidth={active ? 2 : 1.2}
+                        strokeDasharray={active ? undefined : '3 2'}
+                      />
+                    ) : (
+                      <ellipse
+                        key={idx}
+                        cx={s.cx}
+                        cy={s.cy}
+                        rx={s.rx}
+                        ry={s.ry}
+                        fill={fill}
+                        stroke={stroke}
+                        strokeWidth={active ? 2 : 1.2}
+                        strokeDasharray={active ? undefined : '3 2'}
+                      />
+                    ),
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Bottom Live Hover / Selection Readout */}
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between rounded-lg bg-black/70 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur-xs">
+            <span className="truncate">
+              {hoveredZone
+                ? `${hasCsvValue(value, hoveredZone.id) ? 'Remove' : 'Select'}: ${hoveredZone.label}`
+                : selectedCount > 0
+                  ? `${selectedCount} facial zone${selectedCount > 1 ? 's' : ''} marked`
+                  : 'Click face zones to mark'}
+            </span>
+          </div>
+        </div>
+
+        {/* Right Side: Clickable Facial Zones + Body Extras */}
+        <div className="flex-1 space-y-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-foreground">
+              Facial Zones {selectedCount > 0 && <span className="text-primary">({selectedCount})</span>}
+            </span>
+            {value.trim() && (
+              <button
+                type="button"
+                onClick={onClear}
+                className="rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground transition-colors"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {FACIAL_ZONES.map((zone) => {
+              const active = hasCsvValue(value, zone.id);
+              return (
+                <button
+                  key={zone.id}
+                  type="button"
+                  aria-pressed={active}
+                  onMouseEnter={() => setHoveredId(zone.id)}
+                  onMouseLeave={() => setHoveredId((prev) => (prev === zone.id ? null : prev))}
+                  onClick={() => onToggleZone(zone.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                    active
+                      ? 'border-primary bg-primary/12 text-primary'
+                      : 'border-border bg-surface text-muted hover:border-primary/45 hover:text-foreground',
+                  )}
+                >
+                  <span>{zone.shortLabel}</span>
+                  {active && <X className="h-3 w-3" aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-border/70 pt-2">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              Other Body Regions
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {BODY_EXTRA_LOCATIONS.map((chip) => {
+                const active = hasCsvValue(value, chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleZone(chip)}
+                    className={cn(
+                      'rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors',
+                      active
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border bg-surface text-muted hover:border-primary/40 hover:text-foreground',
+                    )}
+                  >
+                    {active ? `× ${chip}` : `+ ${chip}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

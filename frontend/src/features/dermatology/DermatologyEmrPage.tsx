@@ -47,7 +47,7 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
-import { FitzpatrickFacePicker, NorwoodLudwigPicker, hasCsvValue, toggleCsvValue } from './DermInfographics';
+import { FacialZoneMap, FitzpatrickFacePicker, NorwoodLudwigPicker, hasCsvValue, toggleCsvValue } from './DermInfographics';
 import { DermPhotoCard } from './DermPhotoCard';
 import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 import { DermScoringModal } from './DermScoringModal';
@@ -58,7 +58,6 @@ import {
   DERM_LAB_BUNDLES,
   EMPTY_AM_PM,
   FITZPATRICK_SCALE,
-  LESION_LOCATION_CHIPS,
   LESION_MORPHOLOGY_CHIPS,
   TOPICAL_DOSAGE_PRESETS,
   computePackageSavings,
@@ -852,63 +851,47 @@ export function DermatologyEmrPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Input
-                    label={t('Anatomical Location / Distribution')}
-                    value={lesionLocation}
-                    onChange={(e) => setLesionLocation(e.target.value)}
-                    placeholder="Bilateral malar cheeks, forehead, chin / frontal scalp"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    {LESION_LOCATION_CHIPS.map((chip) => {
-                      const active = hasCsvValue(lesionLocation, chip);
-                      return (
-                        <button
-                          key={chip}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setLesionLocation((prev) => toggleCsvValue(prev, chip))}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                            active
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-surface-muted/50 text-muted hover:border-primary/40 hover:text-foreground'
-                          }`}
-                        >
-                          {active ? `× ${chip}` : `+ ${chip}`}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              <div className="space-y-2.5">
+                <Input
+                  label={t('Anatomical Location / Distribution')}
+                  value={lesionLocation}
+                  onChange={(e) => setLesionLocation(e.target.value)}
+                  placeholder="Bilateral malar cheeks, Forehead, Chin / frontal scalp"
+                />
+                <FacialZoneMap
+                  value={lesionLocation}
+                  fitzpatrickType={fitzpatrickType}
+                  onToggleZone={(zoneId) => setLesionLocation((prev) => toggleCsvValue(prev, zoneId))}
+                  onClear={() => setLesionLocation('')}
+                />
+              </div>
 
-                <div className="space-y-1.5">
-                  <Input
-                    label={t('Primary & Secondary Lesion Morphology')}
-                    value={lesionMorphology}
-                    onChange={(e) => setLesionMorphology(e.target.value)}
-                    placeholder="Symmetric hyperpigmented macules / closed comedones & papules"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    {LESION_MORPHOLOGY_CHIPS.slice(0, 6).map((chip) => {
-                      const active = hasCsvValue(lesionMorphology, chip);
-                      return (
-                        <button
-                          key={chip}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setLesionMorphology((prev) => toggleCsvValue(prev, chip))}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                            active
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-surface-muted/50 text-muted hover:border-primary/40 hover:text-foreground'
-                          }`}
-                        >
-                          {active ? `× ${chip}` : `+ ${chip}`}
-                        </button>
-                      );
-                    })}
-                  </div>
+              <div className="space-y-1.5">
+                <Input
+                  label={t('Primary & Secondary Lesion Morphology')}
+                  value={lesionMorphology}
+                  onChange={(e) => setLesionMorphology(e.target.value)}
+                  placeholder="Symmetric hyperpigmented macules / closed comedones & papules"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {LESION_MORPHOLOGY_CHIPS.slice(0, 6).map((chip) => {
+                    const active = hasCsvValue(lesionMorphology, chip);
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setLesionMorphology((prev) => toggleCsvValue(prev, chip))}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          active
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-surface-muted/50 text-muted hover:border-primary/40 hover:text-foreground'
+                        }`}
+                      >
+                        {active ? `× ${chip}` : `+ ${chip}`}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
