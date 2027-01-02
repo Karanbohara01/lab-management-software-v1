@@ -329,71 +329,61 @@ export function RadiologyQueuePage() {
       <RadiologyHeader />
 
       <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-6">
-        {/* KPI Telemetry Banner */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+        {/* KPI Summary Row */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {/* Card 1: Total Orders */}
-          <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
-              <FaCalendarCheck />
-            </div>
+          <div className="p-4 rounded-xl bg-surface border border-border flex items-start justify-between">
             <div>
-              <div className="text-xl font-bold text-neutral-900 tracking-tight">
+              <div className="text-xs font-medium text-muted">{t('Total Orders Today')}</div>
+              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
                 {stats?.totalOrdersToday ?? 0}
               </div>
-              <div className="text-xs font-medium text-neutral-500">{t('Total Orders Today')}</div>
             </div>
+            <FaCalendarCheck className="text-sm text-muted/70 mt-0.5" />
           </div>
 
           {/* Card 2: Pending Acquisition */}
-          <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
-              <FaXRay />
-            </div>
+          <div className="p-4 rounded-xl bg-surface border border-border flex items-start justify-between">
             <div>
-              <div className="text-xl font-bold text-neutral-900 tracking-tight">
+              <div className="text-xs font-medium text-muted">{t('Pending Scan')}</div>
+              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
                 {stats?.pendingAcquisitions ?? 0}
               </div>
-              <div className="text-xs font-medium text-neutral-500">{t('Pending Scan')}</div>
             </div>
+            <FaXRay className="text-sm text-muted/70 mt-0.5" />
           </div>
 
           {/* Card 3: Pending Reporting */}
-          <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
-              <FaFileWaveform />
-            </div>
+          <div className="p-4 rounded-xl bg-surface border border-border flex items-start justify-between">
             <div>
-              <div className="text-xl font-bold text-neutral-900 tracking-tight">
+              <div className="text-xs font-medium text-muted">{t('To Be Reported')}</div>
+              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
                 {stats?.pendingReports ?? 0}
               </div>
-              <div className="text-xs font-medium text-neutral-500">{t('To Be Reported')}</div>
             </div>
+            <FaFileWaveform className="text-sm text-muted/70 mt-0.5" />
           </div>
 
           {/* Card 4: Verified & Released */}
-          <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
-              <FaCircleCheck />
-            </div>
+          <div className="p-4 rounded-xl bg-surface border border-border flex items-start justify-between">
             <div>
-              <div className="text-xl font-bold text-neutral-900 tracking-tight">
+              <div className="text-xs font-medium text-muted">{t('Verified Reports')}</div>
+              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
                 {stats?.verifiedToday ?? 0}
               </div>
-              <div className="text-xs font-medium text-neutral-500">{t('Verified Reports')}</div>
             </div>
+            <FaCircleCheck className="text-sm text-muted/70 mt-0.5" />
           </div>
 
           {/* Card 5: Critical Alerts */}
-          <div className="p-4 rounded-2xl bg-white border border-neutral-200/80 shadow-xs flex items-center gap-3.5 col-span-2 md:col-span-1">
-            <div className="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center text-lg">
-              <FaTriangleExclamation />
-            </div>
+          <div className="p-4 rounded-xl bg-surface border border-border flex items-start justify-between col-span-2 md:col-span-1">
             <div>
-              <div className="text-xl font-bold text-neutral-900 tracking-tight">
+              <div className="text-xs font-medium text-muted">{t('Critical Alerts')}</div>
+              <div className="mt-1.5 text-2xl font-semibold text-foreground tabular-nums">
                 {stats?.criticalAlertsCount ?? 0}
               </div>
-              <div className="text-xs font-medium text-neutral-500">{t('Critical Alerts')}</div>
             </div>
+            <FaTriangleExclamation className="text-sm text-muted/70 mt-0.5" />
           </div>
         </div>
 
