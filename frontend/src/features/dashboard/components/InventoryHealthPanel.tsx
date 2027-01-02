@@ -1,11 +1,10 @@
 import { CheckCircle2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { inventoryApi } from '@/features/inventory/api';
-import { STOCK_STATUS_LABEL, STOCK_STATUS_TONE, type StockStatus } from '@/features/inventory/types';
+import { STOCK_STATUS_LABEL, type StockStatus } from '@/features/inventory/types';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { FlatCatalogFlaskIcon } from '@/features/pathology/PathologyFlatIcons';
@@ -46,9 +45,18 @@ export function InventoryHealthPanel() {
         <>
           <div className="mb-3 flex flex-wrap gap-2">
             {RISK_ORDER.filter((s) => (data.statusCounts[s] ?? 0) > 0).map((s) => (
-              <Badge key={s} tone={STOCK_STATUS_TONE[s]}>
+              <span
+                key={s}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    s === 'OUT_OF_STOCK' || s === 'EXPIRED' ? 'bg-danger' : 'bg-warning'
+                  }`}
+                  aria-hidden
+                />
                 {data.statusCounts[s]} {t(STOCK_STATUS_LABEL[s])}
-              </Badge>
+              </span>
             ))}
           </div>
           {atRisk === 0 ? (
@@ -57,11 +65,11 @@ export function InventoryHealthPanel() {
               {t('All stock levels are healthy.')}
             </div>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-border/70">
               {data.alerts.slice(0, 5).map((item) => (
-                <li key={item.id} className="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                <li key={item.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-foreground">{item.name}</p>
+                    <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
                     <p className="truncate text-xs text-muted">
                       {t('{qty} {unit} on hand · min {min}', {
                         qty: item.quantityOnHand,
@@ -70,7 +78,15 @@ export function InventoryHealthPanel() {
                       })}
                     </p>
                   </div>
-                  <Badge tone={STOCK_STATUS_TONE[item.status]}>{t(STOCK_STATUS_LABEL[item.status])}</Badge>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border/80 bg-surface-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        item.status === 'OUT_OF_STOCK' || item.status === 'EXPIRED' ? 'bg-danger' : 'bg-warning'
+                      }`}
+                      aria-hidden
+                    />
+                    {t(STOCK_STATUS_LABEL[item.status])}
+                  </span>
                 </li>
               ))}
             </ul>

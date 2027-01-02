@@ -266,14 +266,7 @@ export function ActionCenter({
           {visible.map((it) => (
             <li
               key={it.key}
-              className={cn(
-                'flex flex-wrap items-center gap-3.5 border-l-[3px] px-4 py-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-nowrap sm:px-5',
-                it.severity === 'critical'
-                  ? 'border-l-danger bg-danger/[0.025]'
-                  : it.severity === 'warning'
-                    ? 'border-l-warning/80'
-                    : 'border-l-primary/50',
-              )}
+              className="flex flex-wrap items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-nowrap sm:px-5"
             >
               <it.icon className="h-6 w-6 shrink-0" />
               <div className="min-w-0 flex-1">
