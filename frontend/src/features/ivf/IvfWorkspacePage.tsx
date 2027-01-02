@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Baby,
+  BedDouble,
   CheckCircle2,
+  CreditCard,
   FlaskConical,
   HeartHandshake,
+  Pill,
   Plus,
   Printer,
+  ScanLine,
   Snowflake,
   TestTube2,
   Trash2,
@@ -23,6 +27,7 @@ import { Modal } from '@/components/ui/Modal';
 import { SignaturePad } from '@/components/ui/SignaturePad';
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import type { PatientListItem } from '@/features/patients/types';
+import { doctorsApi } from '@/features/doctors/api';
 import { ivfApi } from './api';
 import {
   CryoTankVisualMap,
@@ -79,6 +84,7 @@ export function IvfWorkspacePage() {
   const t = useT();
   const toast = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const activeTab = tabFromPath(location.pathname);
 
   const [stats, setStats] = useState<IvfStats | null>(null);
@@ -86,8 +92,14 @@ export function IvfWorkspacePage() {
   const [cycles, setCycles] = useState<IvfCycle[]>([]);
   const [andrologyList, setAndrologyList] = useState<IvfAndrology[]>([]);
   const [cryoList, setCryoList] = useState<IvfCryoStraw[]>([]);
+  const [doctorNames, setDoctorNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+
+  // Quick Payment Modal (posts to GL 4090)
+  const [payCycle, setPayCycle] = useState<IvfCycle | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('CASH');
 
   // Selected entities across tabs
   const [selectedCycleId, setSelectedCycleId] = useState<number | null>(null);
@@ -201,18 +213,20 @@ export function IvfWorkspacePage() {
   const loadAll = useCallback(async () => {
     try {
       setLoading(true);
-      const [st, cpl, cyc, andro, cry] = await Promise.all([
+      const [st, cpl, cyc, andro, cry, docs] = await Promise.all([
         ivfApi.stats().catch(() => null),
         ivfApi.couples.list(search).catch(() => []),
         ivfApi.cycles.list().catch(() => []),
         ivfApi.andrology.list().catch(() => []),
         ivfApi.cryo.list().catch(() => []),
+        doctorsApi.list({ page: 0, size: 100 }).catch(() => ({ content: [] })),
       ]);
       setStats(st);
       setCouples(cpl);
       setCycles(cyc);
       setAndrologyList(andro);
       setCryoList(cry);
+      setDoctorNames((docs.content || []).map((d) => d.fullName).filter(Boolean));
       if (!selectedCycleId && cyc.length > 0 && cyc[0]) {
         setSelectedCycleId(cyc[0].id);
       }
@@ -251,6 +265,25 @@ export function IvfWorkspacePage() {
     () => cycles.find((c) => c.id === selectedCycleId) ?? null,
     [cycles, selectedCycleId],
   );
+
+  const selectedCycleCouple = useMemo(
+    () => (selectedCycle ? couples.find((c) => c.id === selectedCycle.coupleId) ?? null : null),
+    [selectedCycle, couples],
+  );
+
+  const handleCollectCyclePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payCycle || !payAmount || Number(payAmount) <= 0) return;
+    try {
+      await ivfApi.cycles.recordPayment(payCycle.id, Number(payAmount), payMethod);
+      toast.success(t('Payment recorded and posted to Accounting GL (4090 IVF Revenue)'));
+      setPayCycle(null);
+      setPayAmount('');
+      void loadAll();
+    } catch {
+      toast.error(t('Failed to record payment'));
+    }
+  };
 
   const consentCouple = useMemo(
     () => couples.find((c) => c.id === consentCoupleId) ?? null,
@@ -711,6 +744,63 @@ export function IvfWorkspacePage() {
           </div>
         </div>
 
+        {/* Connected Clinical Cross-Module Action Strip (Lab, USG, Pharmacy, IPD, Billing Counter) */}
+        {selectedCycle && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs">
+            <div className="text-muted">
+              Active Cycle: <strong className="text-foreground font-mono">{selectedCycle.cycleNumber}</strong> ·{' '}
+              <strong className="text-foreground">{selectedCycle.coupleLabel}</strong>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  navigate(
+                    selectedCycleCouple?.femalePatientId
+                      ? `/app/orders/new?patientId=${selectedCycleCouple.femalePatientId}`
+                      : '/app/orders/new',
+                  )
+                }
+              >
+                <FlaskConical className="h-3.5 w-3.5" /> {t('Hormone Lab')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  navigate(
+                    selectedCycleCouple?.femalePatientId
+                      ? `/app/radiology?patientId=${selectedCycleCouple.femalePatientId}`
+                      : '/app/radiology',
+                  )
+                }
+              >
+                <ScanLine className="h-3.5 w-3.5" /> {t('Follicular USG')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  navigate(
+                    selectedCycleCouple?.femalePatientId
+                      ? `/app/pharmacy/pos?patientId=${selectedCycleCouple.femalePatientId}`
+                      : '/app/pharmacy/pos',
+                  )
+                }
+              >
+                <Pill className="h-3.5 w-3.5" /> {t('IVF Rx / Pharmacy')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/app/ipd/admissions')}>
+                <BedDouble className="h-3.5 w-3.5" /> {t('Daycare IPD (OPU/ET)')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/app/billing-counter')}>
+                <CreditCard className="h-3.5 w-3.5" /> {t('Billing Counter')}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* TAB 1: COUPLES & CYCLES */}
         {activeTab === 'couples' && (
           <div className="space-y-5">
@@ -768,6 +858,19 @@ export function IvfWorkspacePage() {
                             </div>
                           </td>
                           <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                            {Number(cy.packageAmount) > Number(cy.paidAmount) && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setPayCycle(cy);
+                                  setPayAmount(String(Math.max(0, Number(cy.packageAmount) - Number(cy.paidAmount))));
+                                  setPayMethod('CASH');
+                                }}
+                              >
+                                <CreditCard className="h-3 w-3" /> {t('Pay')}
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="secondary"
@@ -1474,7 +1577,18 @@ export function IvfWorkspacePage() {
                 <Input label="Age" type="number" value={coupleForm.maleAge} onChange={(e) => setCoupleForm({ ...coupleForm, maleAge: e.target.value })} />
                 <Input label="Phone" value={coupleForm.malePhone} onChange={(e) => setCoupleForm({ ...coupleForm, malePhone: e.target.value })} />
               </div>
-              <Input label="Assigned Fertility Specialist" placeholder="Dr. ..." value={coupleForm.assignedSpecialist} onChange={(e) => setCoupleForm({ ...coupleForm, assignedSpecialist: e.target.value })} />
+              <Input
+                label="Assigned Fertility Specialist"
+                list="ivf-doctors-list"
+                placeholder="Select from Doctors Directory or type..."
+                value={coupleForm.assignedSpecialist}
+                onChange={(e) => setCoupleForm({ ...coupleForm, assignedSpecialist: e.target.value })}
+              />
+              <datalist id="ivf-doctors-list">
+                {doctorNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
             </div>
           </div>
 
@@ -1616,6 +1730,56 @@ export function IvfWorkspacePage() {
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setEditCycle(null)}>{t('Cancel')}</Button>
               <Button type="submit">{t('Save Milestones')}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* MODAL: COLLECT IVF CYCLE PAYMENT (AUTO-POSTS TO GL 4090) */}
+      <Modal
+        open={Boolean(payCycle)}
+        onClose={() => setPayCycle(null)}
+        title={payCycle ? `Collect Payment — ${payCycle.cycleNumber}` : ''}
+        size="sm"
+      >
+        {payCycle && (
+          <form onSubmit={handleCollectCyclePayment} className="space-y-3">
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs space-y-1 tabular-nums">
+              <div className="font-semibold text-foreground">{payCycle.coupleLabel}</div>
+              <div className="text-muted">
+                Package: NPR {Number(payCycle.packageAmount).toLocaleString()} · Paid: NPR {Number(payCycle.paidAmount).toLocaleString()}
+              </div>
+              <div className="font-semibold text-primary">
+                Due Balance: NPR {Math.max(0, Number(payCycle.packageAmount) - Number(payCycle.paidAmount)).toLocaleString()}
+              </div>
+            </div>
+            <Input
+              label="Amount Received (NPR) *"
+              type="number"
+              step="0.01"
+              required
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+            />
+            <Select
+              label="Payment Method"
+              value={payMethod}
+              onChange={(e) => setPayMethod(e.target.value)}
+              options={[
+                { value: 'CASH', label: 'Cash' },
+                { value: 'ESEWA', label: 'eSewa' },
+                { value: 'KHALTI', label: 'Khalti' },
+                { value: 'FONEPAY', label: 'Fonepay QR' },
+                { value: 'CARD', label: 'Card / POS' },
+                { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+              ]}
+            />
+            <p className="text-[11px] text-muted">
+              Automatically posts a balanced double-entry receipt voucher to GL Account 4090 (IVF &amp; Fertility Services Revenue).
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setPayCycle(null)}>{t('Cancel')}</Button>
+              <Button type="submit">{t('Record Payment & Post GL')}</Button>
             </div>
           </form>
         )}

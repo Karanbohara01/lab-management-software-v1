@@ -13,6 +13,7 @@ import { opdApi } from '@/features/opd/api';
 import { dermatologyApi } from '@/features/dermatology/api';
 import { dentalApi } from '@/features/dental/api';
 import { physioApi } from '@/features/physiotherapy/api';
+import { ivfApi } from '@/features/ivf/api';
 import { resultsApi } from '@/features/results/api';
 import { samplesApi } from '@/features/samples/api';
 import { analyticsApi } from '@/features/analytics/api';
@@ -65,6 +66,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     hasDermatology: canDerm,
     hasDental: canDental,
     hasPhysio: canPhysio,
+    hasIvf: canIvf,
     hasIpd: canIpd,
     hasRadiology: canRadiology,
     hasPharmacy: canPharmacy,
@@ -109,6 +111,10 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canPhysio ? physioApi.stats().catch(() => null) : Promise.resolve(null)),
     [canPhysio],
   );
+  const ivfStatsQ = useQuery(
+    () => (canIvf ? ivfApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canIvf],
+  );
 
   const refreshAll = () => {
     onRefresh();
@@ -120,6 +126,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     dermStatsQ.refetch();
     dentalStatsQ.refetch();
     physioStatsQ.refetch();
+    ivfStatsQ.refetch();
   };
 
   const resultCounts = resultsSummaryQ.data ?? {};
@@ -138,6 +145,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     canPhysio && { label: t('Physio Desk'), to: '/app/physiotherapy', icon: Activity },
     canPhysio && { label: t('Rehab Plans'), to: '/app/physiotherapy/plans', icon: CalendarCheck },
     canPhysio && { label: t('P1–P6 Rate Card'), to: '/app/physiotherapy/catalog', icon: ClipboardList },
+    canIvf && { label: t('IVF & Fertility'), to: '/app/ivf', icon: Activity },
     canDental && { label: t('Dental Desk'), to: '/app/dental', icon: Smile },
     canDerm && { label: t('Dermatology Desk'), to: '/app/dermatology', icon: Sparkles },
     canOpd && { label: t('OPD check-in'), to: '/app/opd', icon: Stethoscope },
@@ -862,6 +870,28 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                   <FlatDashLabIcon className="h-9 w-9 shrink-0" />
                 </motion.button>
               </>
+            )}
+
+            {canIvf && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/ivf')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('IVF & Fertility Center')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground tabular-nums">
+                    {ivfStatsQ.data?.activeCycles ?? 0} Active Cycles · {ivfStatsQ.data?.totalCouples ?? 0} Couples
+                  </div>
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {ivfStatsQ.data?.clinicalPregnancyRatePct ?? 0}% pregnancy · {ivfStatsQ.data?.storedCryoStraws ?? 0} cryo straws
+                  </div>
+                </div>
+                <FlatDashOpdIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
             )}
 
             <motion.button

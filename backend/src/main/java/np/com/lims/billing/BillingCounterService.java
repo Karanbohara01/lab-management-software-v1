@@ -53,6 +53,12 @@ import np.com.lims.ipd.dto.IpdDtos;
 import np.com.lims.ipd.entity.IpdAdmission;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
 import np.com.lims.ipd.service.IpdService;
+import np.com.lims.ivf.entity.IvfCouple;
+import np.com.lims.ivf.entity.IvfCycle;
+import np.com.lims.ivf.repository.IvfCoupleRepository;
+import np.com.lims.ivf.repository.IvfCycleRepository;
+import np.com.lims.ivf.service.IvfService;
+import org.springframework.beans.factory.annotation.Autowired;
 import np.com.lims.pharmacy.dto.PharmacyDtos;
 import np.com.lims.pharmacy.entity.PharmacyPrescription;
 import np.com.lims.pharmacy.entity.PharmacySale;
@@ -167,6 +173,15 @@ public class BillingCounterService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private IvfCycleRepository ivfCycleRepository;
+
+    @Autowired(required = false)
+    private IvfCoupleRepository ivfCoupleRepository;
+
+    @Autowired(required = false)
+    private IvfService ivfService;
 
     public BillingCounterService(InvoiceService invoiceService,
                                  InvoiceRepository invoiceRepository,
@@ -1104,6 +1119,44 @@ public class BillingCounterService {
         }
 
         // 4. Unpaid OPD Consultations
+        if (ivfCycleRepository != null && ivfCoupleRepository != null) {
+            Map<Long, IvfCouple> ivfCoupleMap = ivfCoupleRepository.findAllByOrderByIdDesc().stream()
+                    .collect(Collectors.toMap(IvfCouple::getId, c -> c, (a, b) -> a));
+            for (IvfCycle cy : ivfCycleRepository.findAllByOrderByIdDesc()) {
+                if ("CANCELLED".equalsIgnoreCase(cy.getStatus())) continue;
+                BigDecimal pkg = nvl(cy.getPackageAmount());
+                BigDecimal paid = nvl(cy.getPaidAmount());
+                BigDecimal bal = pkg.subtract(paid).max(BigDecimal.ZERO);
+                if (bal.signum() <= 0) continue;
+                IvfCouple cpl = ivfCoupleMap.get(cy.getCoupleId());
+                String name = cpl != null
+                        ? (StringUtils.hasText(cpl.getMaleName()) ? cpl.getFemaleName() + " & " + cpl.getMaleName() : cpl.getFemaleName())
+                        : "IVF Couple";
+                if (StringUtils.hasText(normalized)) {
+                    String hay = (name + " " + cy.getCycleNumber() + " " + (cpl != null ? String.valueOf(cpl.getCoupleCode()) : "")
+                            + " " + (cpl != null ? String.valueOf(cpl.getFemalePhone()) : "")).toLowerCase();
+                    if (!hay.contains(normalized.toLowerCase())) continue;
+                }
+                all.add(new PendingDueItem(
+                        "IVF_CYCLE",
+                        cy.getId(),
+                        cy.getCycleNumber(),
+                        cpl != null ? cpl.getFemalePatientId() : null,
+                        name,
+                        cpl != null ? cpl.getFemaleMrn() : null,
+                        cpl != null ? cpl.getFemalePhone() : null,
+                        "IVF",
+                        "IVF Package (" + cy.getCycleType().replace("_", " ") + " · " + cy.getProtocolType().replace("_", " ") + ")",
+                        cpl != null ? cpl.getAssignedSpecialist() : null,
+                        cy.getStatus(),
+                        pkg,
+                        paid,
+                        bal,
+                        cy.getCreatedAt()
+                ));
+            }
+        }
+
         for (OpdVisit v : opdVisitRepository.findUnbilledUnpaidForCounter(normalized, limit)) {
             BigDecimal net = nvl(v.getNetFee());
             BigDecimal paid = nvl(v.getPaidAmount());
@@ -1491,6 +1544,7 @@ public class BillingCounterService {
                 case "PHYSIO_VISIT" -> settlePhysioVisit(item.id(), pool, percentDiscount, remainingFlatDiscount);
                 case "PHYSIO_SESSION" -> settlePhysioSession(item.id(), pool, percentDiscount, remainingFlatDiscount);
                 case "PHYSIO_PLAN" -> settlePhysioPlan(item.id(), pool, percentDiscount, remainingFlatDiscount);
+                case "IVF_CYCLE" -> settleIvfCycle(item.id(), pool, percentDiscount, remainingFlatDiscount);
                 default -> throw ApiException.badRequest("Unsupported billing item kind: " + kind);
             };
 
@@ -2436,6 +2490,43 @@ public class BillingCounterService {
         );
     }
 
+    private SettlementOutcome settleIvfCycle(
+            Long cycleId, List<MutableTender> pool, BigDecimal percentDiscount, BigDecimal[] remainingFlat) {
+        if (ivfCycleRepository == null || ivfService == null) return null;
+        IvfCycle cy = TenantGuard.owned(ivfCycleRepository.findById(cycleId), IvfCycle::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("IvfCycle", cycleId));
+        BigDecimal pkg = nvl(cy.getPackageAmount());
+        BigDecimal paid = nvl(cy.getPaidAmount());
+        BigDecimal prevDue = pkg.subtract(paid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
+
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0) {
+            cy.setPackageAmount(pkg.subtract(itemDisc).max(paid));
+            cy = ivfCycleRepository.save(cy);
+        }
+        BigDecimal due = nvl(cy.getPackageAmount()).subtract(paid).max(BigDecimal.ZERO);
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        for (AllocatedSlice sl : slices) {
+            ivfService.recordCyclePayment(cycleId, sl.amount(), sl.method().name());
+            collected = collected.add(sl.amount());
+        }
+        IvfCouple cpl = ivfCoupleRepository != null ? ivfCoupleRepository.findById(cy.getCoupleId()).orElse(null) : null;
+        String label = "IVF Package (" + cy.getCycleType().replace("_", " ") + ")";
+        String name = cpl != null
+                ? (StringUtils.hasText(cpl.getMaleName()) ? cpl.getFemaleName() + " & " + cpl.getMaleName() : cpl.getFemaleName())
+                : "IVF Couple";
+        return new SettlementOutcome(
+                new SettledItemResult("IVF_CYCLE", cycleId, cy.getCycleNumber(), "IVF",
+                        label, itemDisc, collected, null, cy.getCycleNumber()),
+                null,
+                cpl != null ? cpl.getFemalePatientId() : null,
+                name,
+                cpl != null ? cpl.getFemaleMrn() : null
+        );
+    }
+
     private SettlementOutcome settlePharmacySale(Long saleId, List<MutableTender> pool) {
         PharmacySale ps = TenantGuard.owned(pharmacySaleRepository.findById(saleId), PharmacySale::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("PharmacySale", saleId));
@@ -2602,6 +2693,17 @@ public class BillingCounterService {
                 }
                 ps.setStatus("CANCELLED");
                 physioSessionRepository.save(ps);
+            }
+            case "IVF_CYCLE" -> {
+                if (ivfCycleRepository == null) throw ApiException.badRequest("IVF module unavailable.");
+                var cy = TenantGuard.owned(ivfCycleRepository.findById(id), IvfCycle::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("IvfCycle", id));
+                if (nvl(cy.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline an IVF cycle with payments already collected.");
+                }
+                cy.setStatus("CANCELLED");
+                cy.setOutcome("CANCELLED");
+                ivfCycleRepository.save(cy);
             }
             case "PHYSIO_PLAN" -> {
                 var pp = TenantGuard.owned(physioPlanRepository.findById(id), PhysioTreatmentPlan::getOrganizationId)

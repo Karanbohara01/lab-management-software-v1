@@ -66,6 +66,15 @@ public class IvfController {
         return ivfService.updateCycle(id, req);
     }
 
+    @PostMapping("/cycles/{id}/payment")
+    @PreAuthorize("hasAuthority('PERM_IVF_BILLING')")
+    public CycleResponse recordCyclePayment(
+            @PathVariable Long id,
+            @RequestParam java.math.BigDecimal amount,
+            @RequestParam(defaultValue = "CASH") String paymentMethod) {
+        return ivfService.recordCyclePayment(id, amount, paymentMethod);
+    }
+
     // --- Stimulation & Folliculometry ---
     @GetMapping("/cycles/{cycleId}/stimulation")
     @PreAuthorize("hasAuthority('PERM_IVF_READ')")

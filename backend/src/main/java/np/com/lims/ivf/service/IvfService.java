@@ -1,5 +1,6 @@
 package np.com.lims.ivf.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
@@ -8,6 +9,7 @@ import np.com.lims.common.time.AppClock;
 import np.com.lims.ivf.dto.IvfDtos.*;
 import np.com.lims.ivf.entity.*;
 import np.com.lims.ivf.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,9 @@ public class IvfService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public IvfService(
             IvfCoupleRepository coupleRepo,
@@ -177,9 +182,34 @@ public class IvfService {
         cy.setStatus("STIMULATION");
         cy.setOutcome("ONGOING");
         CycleResponse saved = toCycleResponse(cycleRepo.save(cy), couple);
+        if (accountingBridgeService != null && cy.getPaidAmount() != null && cy.getPaidAmount().signum() > 0) {
+            accountingBridgeService.onIvfPaymentReceived(
+                    "IVF_CYCLE_ADVANCE", saved.id(), saved.cycleNumber(), formatCoupleLabel(couple),
+                    "IVF Cycle Advance (" + saved.cycleType() + ")", cy.getPaidAmount(), "CASH");
+        }
         auditService.record(MODULE, "CYCLE_CREATE", "IvfCycle", saved.id(),
                 "Started " + saved.cycleType() + " cycle " + saved.cycleNumber() + " for " + couple.getCoupleCode(), null, saved);
         return saved;
+    }
+
+    public CycleResponse recordCyclePayment(Long cycleId, BigDecimal amount, String paymentMethod) {
+        if (amount == null || amount.signum() <= 0) {
+            throw ApiException.badRequest("Payment amount must be positive.");
+        }
+        IvfCycle cy = loadCycle(cycleId);
+        BigDecimal currentPaid = cy.getPaidAmount() != null ? cy.getPaidAmount() : BigDecimal.ZERO;
+        cy.setPaidAmount(currentPaid.add(amount));
+        IvfCycle saved = cycleRepo.save(cy);
+        IvfCouple couple = coupleRepo.findById(saved.getCoupleId()).orElse(null);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onIvfPaymentReceived(
+                    "IVF_CYCLE_PAYMENT", saved.getId(), saved.getCycleNumber(), formatCoupleLabel(couple),
+                    "IVF Cycle Installment (" + saved.getCycleType() + ")", amount, paymentMethod);
+        }
+        auditService.record(MODULE, "CYCLE_PAYMENT", "IvfCycle", saved.getId(),
+                "Collected " + amount + " via " + (paymentMethod != null ? paymentMethod : "CASH") + " on " + saved.getCycleNumber(),
+                null, Map.of("amount", amount.toString(), "totalPaid", saved.getPaidAmount().toString()));
+        return toCycleResponse(saved, couple);
     }
 
     public CycleResponse updateCycle(Long id, CycleUpdateRequest req) {
@@ -199,6 +229,7 @@ public class IvfService {
         if (req.fertilized2pn() != null) cy.setFertilized2pn(req.fertilized2pn());
         if (req.embryosTransferred() != null) cy.setEmbryosTransferred(req.embryosTransferred());
         if (req.embryosFrozen() != null) cy.setEmbryosFrozen(req.embryosFrozen());
+        BigDecimal prevPaid = cy.getPaidAmount() != null ? cy.getPaidAmount() : BigDecimal.ZERO;
         if (req.paidAmount() != null) cy.setPaidAmount(req.paidAmount());
         if (req.notes() != null) cy.setNotes(req.notes());
 
@@ -207,7 +238,16 @@ public class IvfService {
             couple.setStatus("PREGNANT");
             coupleRepo.save(couple);
         }
-        return toCycleResponse(cycleRepo.save(cy), couple);
+        IvfCycle saved = cycleRepo.save(cy);
+        if (accountingBridgeService != null && saved.getPaidAmount() != null) {
+            BigDecimal delta = saved.getPaidAmount().subtract(prevPaid);
+            if (delta.signum() > 0) {
+                accountingBridgeService.onIvfPaymentReceived(
+                        "IVF_CYCLE_PAYMENT", saved.getId(), saved.getCycleNumber(), formatCoupleLabel(couple),
+                        "IVF Cycle Payment (" + saved.getCycleType() + ")", delta, "CASH");
+            }
+        }
+        return toCycleResponse(saved, couple);
     }
 
     // --- Stimulation & Folliculometry ---
@@ -354,10 +394,20 @@ public class IvfService {
     public CryoStrawResponse updateCryoStatus(Long id, String status, LocalDate nextExpiryDate) {
         IvfCryoStraw s = TenantGuard.owned(cryoRepo.findById(id), IvfCryoStraw::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Cryo straw", id));
+        LocalDate prevExpiry = s.getExpiryDate();
         if (status != null && !status.isBlank()) s.setStatus(status);
         if (nextExpiryDate != null) s.setExpiryDate(nextExpiryDate);
         IvfCouple couple = coupleRepo.findById(s.getCoupleId()).orElse(null);
-        return toCryoResponse(cryoRepo.save(s), couple);
+        IvfCryoStraw saved = cryoRepo.save(s);
+        if (accountingBridgeService != null && nextExpiryDate != null
+                && (prevExpiry == null || nextExpiryDate.isAfter(prevExpiry))
+                && saved.getAnnualFeeNpr() != null && saved.getAnnualFeeNpr().signum() > 0) {
+            accountingBridgeService.onIvfPaymentReceived(
+                    "IVF_CRYO_RENEWAL", saved.getId(), saved.getStrawCode(), formatCoupleLabel(couple),
+                    "Annual Cryo Storage Renewal (" + saved.getTankCode() + "/" + saved.getCanisterNo() + ")",
+                    saved.getAnnualFeeNpr(), "CASH");
+        }
+        return toCryoResponse(saved, couple);
     }
 
     // --- Helpers ---

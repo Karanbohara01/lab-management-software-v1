@@ -28,6 +28,10 @@ export const ivfApi = {
       httpClient.post<IvfCycle>('/ivf/cycles', payload).then((r) => r.data),
     update: (id: number, payload: Record<string, unknown>) =>
       httpClient.patch<IvfCycle>(`/ivf/cycles/${id}`, payload).then((r) => r.data),
+    recordPayment: (id: number, amount: number, paymentMethod = 'CASH') =>
+      httpClient
+        .post<IvfCycle>(`/ivf/cycles/${id}/payment`, null, { params: { amount, paymentMethod } })
+        .then((r) => r.data),
   },
 
   stimulation: {

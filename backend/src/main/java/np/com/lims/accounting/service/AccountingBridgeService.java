@@ -1453,6 +1453,48 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Posts balanced double-entry receipt journal for IVF cycle package payments and annual
+     * cryopreservation renewals into GL account 4090 (IVF & Fertility Services Revenue).
+     */
+    @Transactional
+    public Long onIvfPaymentReceived(
+            String refType, Long refId, String refNumber, String coupleLabel, String summary,
+            BigDecimal amount, String paymentMethod) {
+        if (refId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Account rev = accountingService.ensureSystemAccount(
+                    "4090", "IVF & Fertility Services Revenue",
+                    AccountType.INCOME, "OPERATING_REVENUE", NormalBalance.CREDIT,
+                    "IVF/ICSI cycles, FET, IUI, embryology, andrology & cryopreservation storage revenue");
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String couple = (coupleLabel != null && !coupleLabel.isBlank()) ? coupleLabel : "IVF Couple";
+            String desc = (summary != null && !summary.isBlank()) ? summary : "IVF Service";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    desc + ": " + refNumber + " — " + couple + " via " + method,
+                    refType,
+                    refId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "IVF receipt " + refNumber + " (" + method + ")", "IVF"),
+                            new JournalLineRequest(rev.getId(), BigDecimal.ZERO, amount,
+                                    desc + " revenue: " + refNumber, "IVF")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("IVF", refType, refId, refNumber, amount, ex);
+            return null;
+        }
+    }
+
     /** Reverses standalone PHYSIO_* receipt journals before an official IRD invoice is issued. */
     @Transactional
     public void reversePhysioFeeJournals(String refType, Long refId, String invoiceNumber) {
