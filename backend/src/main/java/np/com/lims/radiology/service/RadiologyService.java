@@ -492,7 +492,10 @@ public class RadiologyService {
     @Transactional(readOnly = true)
     public RadiologyStatsResponse getStats() {
         long totalOrders = orderRepository.count();
-        long pendingAcquisitions = orderRepository.countByStatus("ORDERED") + orderRepository.countByStatus("SCHEDULED");
+        long pendingAcquisitions = orderRepository.countByStatus("ORDERED")
+                + orderRepository.countByStatus("SCHEDULED")
+                + orderRepository.countByStatus("PENDING")
+                + orderRepository.countByStatus("IN_PROGRESS");
         long pendingReports = studyRepository.countByStatus("ACQUIRED") + studyRepository.countByStatus("IN_REVIEW");
         long verified = orderRepository.countByStatus("REPORTED") + orderRepository.countByStatus("VERIFIED") + orderRepository.countByStatus("COMPLETED");
         long critical = 0; // count from verified with critical
